@@ -30,6 +30,7 @@ class DistilBertClassifier:
 
     DEFAULT_CONFIG_FILE = REPO_ROOT / "configs" / "models.yaml"
     DEFAULT_OUT_DIR = PREDICTIONS_DIR
+    LOG_EVERY_STEPS = 50
 
     def __init__(self, config_file=None, out_dir=None, device=None):
         with open(config_file or self.DEFAULT_CONFIG_FILE) as f:
@@ -84,6 +85,7 @@ class DistilBertClassifier:
         )
 
         self.model.train()
+        started = time.perf_counter()
         generator = torch.Generator().manual_seed(p["seed"])
         for epoch in range(p["epochs"]):
             order = torch.randperm(len(texts), generator=generator)
@@ -98,6 +100,17 @@ class DistilBertClassifier:
                 scheduler.step()
                 optimizer.zero_grad()
                 total_loss += loss.item()
+                step = start // p["batch_size"] + 1
+                if step % self.LOG_EVERY_STEPS == 0:
+                    done = epoch * steps_per_epoch + step
+                    elapsed = time.perf_counter() - started
+                    eta = elapsed / done * (total_steps - done)
+                    print(
+                        f"epoch {epoch + 1}/{p['epochs']} step {step}/{steps_per_epoch}"
+                        f" loss {total_loss / step:.4f}"
+                        f" {elapsed / 60:.1f} min elapsed, {eta / 60:.1f} min left",
+                        flush=True,
+                    )
             mean_loss = total_loss / steps_per_epoch
             print(f"epoch {epoch + 1}/{p['epochs']}: loss {mean_loss:.4f}")
         return self
