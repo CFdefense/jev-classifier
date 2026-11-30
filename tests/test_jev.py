@@ -45,7 +45,16 @@ def test_from_env_requires_api_key(monkeypatch):
     assert isinstance(JevClient.from_env().client, FakeSDK)
 
 
-def test_classify_truncates_input(tmp_path):
+def test_subclass_can_override_class_defaults():
+    class Short(JevClient):
+        DEFAULT_MAX_CHARS = 5
+        DEFAULT_INSTRUCTIONS = "pick one"
+
+    jev = Short(FakeSDK())
+    assert (jev.max_chars, jev.instructions) == (5, "pick one")
+
+
+def test_classify_truncates_input():
     sdk = FakeSDK()
     pred, probs, latency, usage = JevClient(sdk, max_chars=4).classify(
         "abcdefgh", ["a", "b"]
@@ -70,3 +79,15 @@ def test_run_writes_csv_and_resumes_retrying_errors(tmp_path):
     ok = load_predictions(tmp_path / "jev_toy.csv")
     assert len(ok) == 2
     assert quick_summary(ok.iloc[:1])["accuracy"] == 1.0
+
+
+def test_run_keys_rows_by_dataframe_index_and_names_sampled_file(tmp_path):
+    df = pd.DataFrame(
+        {"text": ["a", "b", "c", "d"], "label": ["a"] * 4}, index=[10, 11, 12, 13]
+    )
+    preds = JevClient(FakeSDK(), out_dir=tmp_path).run(
+        "toy", df, ["a", "b"], n=2, log_every=0
+    )
+    assert len(preds) == 2
+    assert set(preds["idx"]) <= {10, 11, 12, 13}
+    assert (tmp_path / "jev_toy_n2.csv").exists()

@@ -16,8 +16,6 @@ from pathlib import Path
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PRED_DIR = REPO_ROOT / "results" / "predictions"
-
 PREDICTION_COLUMNS = [
     "idx", "true", "pred", "max_prob", "probs_json", "latency_s",
     "input_tokens", "output_tokens", "error",
@@ -39,25 +37,27 @@ def load_env(path=REPO_ROOT / ".env"):
 class JevClient:
     """Jev classifier built on the TypeSafe SDK client.
 
-    The class attributes are the defaults; override any of them per instance
-    through the constructor.
+    The ``DEFAULT_*`` class attributes are the defaults (subclasses may override
+    them); pass an argument to the constructor to override one per instance.
+    Use ``from_env()`` to build a client from ``TYPESAFE_API_KEY``; use
+    ``create_client()`` only when you need the bare SDK client.
     """
 
     DEFAULT_INSTRUCTIONS = "Which category does this text belong to?"
     DEFAULT_MAX_CHARS = 8000  # apply the same truncation to every model's input
-    DEFAULT_OUT_DIR = PRED_DIR
+    DEFAULT_OUT_DIR = REPO_ROOT / "results" / "predictions"
 
     def __init__(
         self,
         client,
-        instructions=DEFAULT_INSTRUCTIONS,
-        max_chars=DEFAULT_MAX_CHARS,
-        out_dir=DEFAULT_OUT_DIR,
+        instructions=None,
+        max_chars=None,
+        out_dir=None,
     ):
         self.client = client
-        self.instructions = instructions
-        self.max_chars = max_chars
-        self.out_dir = Path(out_dir)
+        self.instructions = instructions or self.DEFAULT_INSTRUCTIONS
+        self.max_chars = max_chars or self.DEFAULT_MAX_CHARS
+        self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
 
     @staticmethod
     def create_client():

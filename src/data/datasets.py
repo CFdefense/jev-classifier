@@ -40,7 +40,14 @@ class Dataset(ABC):
         """Return every document as a DataFrame: text, label, split."""
 
     def clean(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Normalise dtypes. Override to add dataset-specific cleaning."""
+        """Validate and normalise ``text``/``label``. Override for dataset cleaning.
+
+        Null text or labels are an error rather than being turned into the
+        string "nan". Empty documents are kept on purpose so split sizes match
+        the published train/test splits.
+        """
+        if df[COLUMNS].isna().any().any():
+            raise ValueError(f"{self.name}: null text or label in raw data")
         df = df.copy()
         df["text"] = df["text"].astype(str)
         df["label"] = df["label"].astype(str)
@@ -116,7 +123,7 @@ class HuggingFaceDataset(Dataset):
     """A Hugging Face dataset with ``train``/``test`` splits and a ClassLabel."""
 
     # Hub IDs to try in order, in case a dataset gets moved or renamed
-    hf_ids: list[str]
+    hf_ids: tuple[str, ...]
     text_col = "text"
 
     def load(self):
@@ -151,12 +158,12 @@ class HuggingFaceDataset(Dataset):
 
 class AGNews(HuggingFaceDataset):
     name = "ag_news"
-    hf_ids = ["fancyzhx/ag_news", "ag_news"]
+    hf_ids = ("fancyzhx/ag_news", "ag_news")
 
 
 class Banking77(HuggingFaceDataset):
     name = "banking77"
-    hf_ids = ["PolyAI/banking77", "legacy-datasets/banking77"]
+    hf_ids = ("PolyAI/banking77", "legacy-datasets/banking77")
 
 
 DATASETS = {cls.name: cls for cls in (Newsgroups20, AGNews, Banking77)}
