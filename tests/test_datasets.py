@@ -142,7 +142,7 @@ def test_imdb_clean_rejects_unknown_label(tmp_path, monkeypatch):
         IMDb(raw_dir=tmp_path).prepare()
 
 
-def test_newsgroups_strips_header_block_by_default(tmp_path):
+def test_newsgroups_strips_header_block(tmp_path):
     post = "From: a@b.com\nOrganization: X\nLines: 2\n\nthe body\n\nsecond paragraph"
     for part in ("train", "test"):
         d = tmp_path / f"20news-bydate-{part}" / "sci.space"
@@ -155,6 +155,3 @@ def test_newsgroups_strips_header_block_by_default(tmp_path):
         "the body\n\nsecond paragraph",
         "no blank line here",
     ]
-
-    raw = Newsgroups20(raw_dir=tmp_path, download=False, strip_headers=False)
-    assert raw.prepare()["test"]["text"].iloc[0] == post

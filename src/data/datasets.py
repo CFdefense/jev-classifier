@@ -75,10 +75,9 @@ class Newsgroups20(Dataset):
     name = "20newsgroups"
     url = "http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz"
 
-    def __init__(self, raw_dir=RAW_DIR, download=True, strip_headers=True):
+    def __init__(self, raw_dir=RAW_DIR, download=True):
         super().__init__(raw_dir)
         self.download = download
-        self.strip_headers = strip_headers
 
     def load(self):
         """Download 20news-bydate if needed, then walk its folders into a DataFrame."""
@@ -114,8 +113,7 @@ class Newsgroups20(Dataset):
         group, so models could score well from them instead of the content.
         """
         df = super().clean(df)
-        if self.strip_headers:
-            df["text"] = df["text"].str.split("\n\n", n=1).str[-1]
+        df["text"] = df["text"].str.split("\n\n", n=1).str[-1]
         return df
 
 

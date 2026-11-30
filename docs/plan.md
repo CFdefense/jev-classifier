@@ -31,11 +31,8 @@ benchmarks, cost, abstention. `src/evaluation` calibration/cost/performance/abst
 `src/utils/plotting.py` are still stubs. Baseline `latency_s` is batch time per document, not
 per-request latency, so notebook 07 needs its own timing for a fair comparison.
 
-20 Newsgroups posts now have their email headers removed for all models (the headers let
-TF-IDF models score 3-4 points higher). Jev was re-run on the header-free test set (7,532
-documents, 0 errors): 0.791 accuracy versus 0.818 with headers, so the headers helped Jev too (a
-200-document sample showed only 0.800 vs 0.795, too small to see it). The old runs on the raw text
-are kept as `results/predictions/jev_20newsgroups_with_headers*.csv`.
+20 Newsgroups posts have their email headers removed for every model (`Newsgroups20.clean`),
+so no model can score from poster or organisation metadata.
 
 Open methodological questions for the report: baselines are trained on full training sets
 while Jev is zero-shot; 123 IMDb test reviews also appear in the training set verbatim;
