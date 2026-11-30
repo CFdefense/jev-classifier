@@ -14,11 +14,19 @@ import time
 from pathlib import Path
 
 import pandas as pd
+from typesafe_sdk import Choice, TypeSafeClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PREDICTION_COLUMNS = [
-    "idx", "true", "pred", "max_prob", "probs_json", "latency_s",
-    "input_tokens", "output_tokens", "error",
+    "idx",
+    "true",
+    "pred",
+    "max_prob",
+    "probs_json",
+    "latency_s",
+    "input_tokens",
+    "output_tokens",
+    "error",
 ]
 
 
@@ -55,8 +63,6 @@ class JevClient:
         Plain KEY=value lines in the env file fill in variables that aren't
         already set in the environment.
         """
-        from typesafe_sdk import TypeSafeClient
-
         env_file = Path(env_file or cls.DEFAULT_ENV_FILE)
         if env_file.exists():
             for line in env_file.read_text().splitlines():
@@ -75,8 +81,6 @@ class JevClient:
 
     def classify(self, text, labels):
         """Classify one text. Returns (pred, {label: prob}, latency_s, usage)."""
-        from typesafe_sdk import Choice
-
         t0 = time.perf_counter()
         resp = self.client.system_one(
             text[: self.max_chars],
@@ -126,10 +130,15 @@ class JevClient:
                     pred, probs, lat, usage = self.classify(row["text"], labels)
                     writer.writerow(
                         [
-                            idx, row["label"], pred, max(probs.values()),
-                            json.dumps(probs), round(lat, 4),
+                            idx,
+                            row["label"],
+                            pred,
+                            max(probs.values()),
+                            json.dumps(probs),
+                            round(lat, 4),
                             getattr(usage, "input_tokens", None),
-                            getattr(usage, "output_tokens", None), "",
+                            getattr(usage, "output_tokens", None),
+                            "",
                         ]
                     )
                 except Exception as e:

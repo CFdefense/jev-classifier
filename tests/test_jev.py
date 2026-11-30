@@ -1,6 +1,4 @@
 import os
-import sys
-import types
 from types import SimpleNamespace
 
 import pandas as pd
@@ -23,11 +21,9 @@ class FakeSDK:
 
 
 @pytest.fixture(autouse=True)
-def fake_typesafe_module(monkeypatch):
-    mod = types.ModuleType("typesafe_sdk")
-    mod.Choice = lambda **kw: SimpleNamespace(**kw)
-    mod.TypeSafeClient = FakeSDK
-    monkeypatch.setitem(sys.modules, "typesafe_sdk", mod)
+def fake_typesafe_sdk(monkeypatch):
+    monkeypatch.setattr("src.models.jev.Choice", lambda **kw: SimpleNamespace(**kw))
+    monkeypatch.setattr("src.models.jev.TypeSafeClient", FakeSDK)
 
 
 def test_defaults_come_from_class_and_can_be_overridden(tmp_path):

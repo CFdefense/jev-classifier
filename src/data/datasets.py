@@ -20,6 +20,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 import pandas as pd
+from datasets import load_dataset
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = REPO_ROOT / "data" / "raw"
@@ -113,8 +114,6 @@ class HuggingFaceDataset(Dataset):
     text_col = "text"
 
     def load(self):
-        from datasets import load_dataset
-
         last_err = None
         for hf_id in self.hf_ids:
             try:

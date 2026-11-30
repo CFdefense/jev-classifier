@@ -1,4 +1,3 @@
-import sys
 import types
 
 import pandas as pd
@@ -109,9 +108,7 @@ def test_huggingface_dataset_maps_labels_and_falls_back_to_next_id(
             raise ConnectionError("moved")
         return ds
 
-    mod = types.ModuleType("datasets")
-    mod.load_dataset = load_dataset
-    monkeypatch.setitem(sys.modules, "datasets", mod)
+    monkeypatch.setattr("src.data.datasets.load_dataset", load_dataset)
 
     data = AGNews(raw_dir=tmp_path).prepare()
     assert tried == list(AGNews.hf_ids)
