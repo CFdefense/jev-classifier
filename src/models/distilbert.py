@@ -1,1 +1,147 @@
-# DistilBERT fine-tuniing and inference
+"""Fine-tuned DistilBERT classifier.
+
+``DistilBertClassifier`` fine-tunes a pretrained DistilBERT on a training split
+and ``run`` writes one predictions CSV per dataset in the same format as the
+other models (see ``src.utils.results``), so every model is scored the same way.
+"""
+
+import json
+import time
+from pathlib import Path
+
+import pandas as pd
+import torch
+import yaml
+from transformers import (
+    AutoModelForSequenceClassification,
+    AutoTokenizer,
+    get_linear_schedule_with_warmup,
+)
+
+from src.utils.results import PREDICTIONS_DIR, REPO_ROOT
+
+
+class DistilBertClassifier:
+    """Fine-tune and run DistilBERT; hyperparameters come from ``configs/models.yaml``.
+
+    ``config_file`` and ``out_dir`` override the defaults per instance. The
+    device is CUDA, then Apple MPS, then CPU, unless ``device`` is given.
+    """
+
+    DEFAULT_CONFIG_FILE = REPO_ROOT / "configs" / "models.yaml"
+    DEFAULT_OUT_DIR = PREDICTIONS_DIR
+
+    def __init__(self, config_file=None, out_dir=None, device=None):
+        with open(config_file or self.DEFAULT_CONFIG_FILE) as f:
+            config = yaml.safe_load(f)
+        self.params = config["distilbert"]
+        self.max_chars = config["max_chars"]
+        self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
+        if device is None:
+            if torch.cuda.is_available():
+                device = "cuda"
+            elif torch.backends.mps.is_available():
+                device = "mps"
+            else:
+                device = "cpu"
+        self.device = torch.device(device)
+        self.tokenizer = AutoTokenizer.from_pretrained(self.params["model_name"])
+        self.classes = None
+        self.model = None
+
+    def encode(self, texts):
+        """Tokenize a list of texts into a batch of tensors on the device."""
+        batch = self.tokenizer(
+            [t[: self.max_chars] for t in texts],
+            truncation=True,
+            max_length=self.params["max_length"],
+            padding=True,
+            return_tensors="pt",
+        )
+        return {k: v.to(self.device) for k, v in batch.items()}
+
+    def fit(self, train_df):
+        """Fine-tune on a DataFrame with ``text`` and ``label`` columns."""
+        p = self.params
+        torch.manual_seed(p["seed"])
+        self.classes = sorted(train_df["label"].unique())
+        label_ids = train_df["label"].map({c: i for i, c in enumerate(self.classes)})
+        texts = train_df["text"].tolist()
+        targets = torch.tensor(label_ids.to_numpy())
+
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            p["model_name"], num_labels=len(self.classes)
+        ).to(self.device)
+        steps_per_epoch = -(-len(texts) // p["batch_size"])
+        total_steps = steps_per_epoch * p["epochs"]
+        optimizer = torch.optim.AdamW(
+            self.model.parameters(),
+            lr=p["learning_rate"],
+            weight_decay=p["weight_decay"],
+        )
+        scheduler = get_linear_schedule_with_warmup(
+            optimizer, int(p["warmup_ratio"] * total_steps), total_steps
+        )
+
+        self.model.train()
+        generator = torch.Generator().manual_seed(p["seed"])
+        for epoch in range(p["epochs"]):
+            order = torch.randperm(len(texts), generator=generator)
+            total_loss = 0.0
+            for start in range(0, len(texts), p["batch_size"]):
+                ids = order[start : start + p["batch_size"]]
+                batch = self.encode([texts[i] for i in ids])
+                loss = self.model(**batch, labels=targets[ids].to(self.device)).loss
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+                optimizer.step()
+                scheduler.step()
+                optimizer.zero_grad()
+                total_loss += loss.item()
+            mean_loss = total_loss / steps_per_epoch
+            print(f"epoch {epoch + 1}/{p['epochs']}: loss {mean_loss:.4f}")
+        return self
+
+    def run(self, name, test_df):
+        """Predict a test set and write ``distilbert_<name>.csv``; returns it.
+
+        ``latency_s`` is the batch prediction time divided by the number of
+        documents (the same for every row), not a per-request latency.
+        """
+        texts = test_df["text"].tolist()
+        size = self.params["eval_batch_size"]
+        self.model.eval()
+        t0 = time.perf_counter()
+        chunks = []
+        with torch.no_grad():
+            for start in range(0, len(texts), size):
+                logits = self.model(**self.encode(texts[start : start + size])).logits
+                chunks.append(torch.softmax(logits, dim=-1).cpu())
+        probs = torch.cat(chunks).numpy()
+        latency = (time.perf_counter() - t0) / len(texts)
+
+        classes = self.classes
+        preds = pd.DataFrame(
+            {
+                "idx": test_df.index,
+                "true": test_df["label"].to_numpy(),
+                "pred": [classes[i] for i in probs.argmax(axis=1)],
+                "max_prob": probs.max(axis=1),
+                "probs_json": [
+                    json.dumps(
+                        {
+                            c: round(float(p), 6)
+                            for c, p in zip(classes, row, strict=True)
+                        }
+                    )
+                    for row in probs
+                ],
+                "latency_s": latency,
+            }
+        )
+
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = self.out_dir / f"distilbert_{name}.csv"
+        preds.to_csv(out_path, index=False)
+        print(f"distilbert on {name}: saved {len(preds)} rows -> {out_path}")
+        return preds

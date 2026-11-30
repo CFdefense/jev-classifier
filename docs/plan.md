@@ -24,11 +24,20 @@ Added on branch `baselines-and-evaluation`:
   | 20 Newsgroups | 0.808 / 0.800 | 0.821 / 0.814 | 0.795 / 0.786 | 0.791 / 0.786 |
   | AG News | 0.921 / 0.921 | 0.925 / 0.925 | 0.901 / 0.901 | 0.871 / 0.870 |
   | Banking77 | 0.891 / 0.891 | 0.890 / 0.890 | 0.854 / 0.851 | 0.787 / 0.779 |
-  | IMDb | 0.903 / 0.903 | 0.903 / 0.903 | 0.872 / 0.872 | not run (n=200 sample: 0.960) |
+  | IMDb | 0.903 / 0.903 | 0.903 / 0.903 | 0.872 / 0.872 | 0.956 / 0.956 |
 
-Not started: full Jev run on IMDb (25,000 API calls, about 40 minutes), DistilBERT, SetFit, calibration, inference
-benchmarks, cost, abstention. `src/evaluation` calibration/cost/performance/abstention and
-`src/utils/plotting.py` are still stubs. Baseline `latency_s` is batch time per document, not
+- Full Jev run on IMDb (25,000 documents, zero errors). `api_cost` (`src/evaluation/cost.py`,
+  prices in `configs/pricing.yaml`: $0.042 per 1M input tokens, $0 output) gives the cost of the
+  four full Jev runs: $0.27 (20 Newsgroups), $0.11 (AG News), $0.13 (Banking77), $0.62 (IMDb),
+  about $1.14 in total, or $0.015 to $0.043 per 1,000 predictions.
+- `DistilBertClassifier` (`src/models/distilbert.py`, settings in `configs/models.yaml`) and
+  notebook 04 are written and tested on a tiny local model and a 480-review IMDb sample.
+  The full fine-tuning runs on all four datasets have not been done yet (see below).
+- Setup instructions: `docs/development.md`.
+
+Not started: SetFit, calibration, inference benchmarks, abstention. `src/evaluation`
+calibration/performance/abstention, `src/models/setfit.py` and `src/utils/plotting.py` are
+still stubs. Baseline `latency_s` is batch time per document, not
 per-request latency, so notebook 07 needs its own timing for a fair comparison.
 
 20 Newsgroups posts have their email headers removed for every model (`Newsgroups20.clean`),
@@ -52,16 +61,18 @@ the baseline prediction CSVs (about 50 MB) are committed and can be regenerated 
   - [x] Run traditional ML baselines across all four datasets.
 
 ### December 4–5: JEV and DistilBERT (JEV part done early)
-- [ ] `03_jev_experiments.ipynb`
+- [x] `03_jev_experiments.ipynb`
   - [x] Integrate JEV API (`JevClient`).
   - [x] Test classification and confidence outputs.
   - [x] Run JEV on 20 Newsgroups, AG News, and Banking77 (full test sets).
-  - [ ] Run JEV on IMDb (full test set; only a 200-review sample so far).
+  - [x] Run JEV on IMDb (full test set, 25,000 reviews).
   - [x] Collect Macro-F1 (`evaluate` in `src/evaluation/classification.py`).
-  - [ ] Collect API costs in dollars (token counts are recorded).
+  - [x] Collect API costs in dollars (`api_cost`, final cell of notebook 03).
 - [ ] `04_transformer_experiments.ipynb`
-  - Fine-tune DistilBERT across all four datasets.
-  - Collect predictions and metrics.
+  - [x] Implement DistilBERT fine-tuning (`DistilBertClassifier`).
+  - [ ] Fine-tune DistilBERT across all four datasets (run notebook 04; AG News alone is
+    120,000 training documents, so this needs a GPU or several hours).
+  - [ ] Collect predictions and metrics (notebook 04's last cell builds the table).
 
 ### December 6–7: SetFit and Initial Results
 - [ ] `04_transformer_experiments.ipynb`

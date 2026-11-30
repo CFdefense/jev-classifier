@@ -15,7 +15,7 @@ pip install pandas scikit-learn pyyaml matplotlib seaborn datasets typesafe-sdk 
 
 This is everything notebooks 01-03, the tests and the linters need, and installs in about a minute. `.venv/` is gitignored.
 
-The DistilBERT and SetFit notebooks (04 and 05) also need `torch`, `transformers` and `setfit`. Install the full pinned set with `pip install -r requirements.txt` when you get to them. It downloads several GB, so make sure you have the disk space and let it finish. Interrupting it can leave packages half-installed. If that happens, delete `.venv` and start again.
+Notebook 04 (DistilBERT) also needs `torch` and `transformers`: `pip install torch transformers`. SetFit will need `pip install setfit` when it is added. `pip install -r requirements.txt` installs the full pinned set, but it downloads several GB, so make sure you have the disk space and let it finish. Interrupting an install can leave packages half-installed. If that happens, delete `.venv` and start again.
 
 ## 2. Add your API keys
 
@@ -49,6 +49,7 @@ Run them from the `notebooks/` folder, in order. Datasets are downloaded to `dat
 | `01_dataset_exploration.ipynb` | Internet for the first download |
 | `02_baseline_experiments.ipynb` | Nothing else; trains the TF-IDF baselines (about 4 minutes) |
 | `03_jev_experiments.ipynb` | `TYPESAFE_API_KEY`; runs every Jev classification |
+| `04_transformer_experiments.ipynb` | `torch` and `transformers`; fine-tunes DistilBERT. Uses CUDA or Apple MPS if available. AG News alone has 120,000 training documents, so on a CPU this takes many hours |
 
 Notebook 03 is resumable: documents already in `results/predictions/jev_<dataset>.csv` are skipped, so you can stop it and run it again without paying twice. The full IMDb run is 25,000 documents and takes about 40 minutes from scratch.
 

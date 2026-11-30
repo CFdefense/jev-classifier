@@ -1,0 +1,5 @@
+# API prices in USD per 1M tokens
+# Jev: typesafe/jev-1.13 (input $0.042, output $0), as listed by the provider
+jev:
+  input_per_million: 0.042
+  output_per_million: 0.0

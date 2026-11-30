@@ -25,3 +25,17 @@ linearsvc:
 
 naive_bayes:
   alpha: 0.1
+
+# Fine-tuned from the pretrained checkpoint on each dataset's train split.
+# max_length is in tokens (after the max_chars truncation above); epochs and
+# learning rate are common defaults, not tuned on the test splits.
+distilbert:
+  model_name: distilbert-base-uncased
+  max_length: 256
+  epochs: 2
+  batch_size: 16
+  eval_batch_size: 64
+  learning_rate: 5.0e-5
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  seed: 0
