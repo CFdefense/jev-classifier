@@ -1,23 +1,45 @@
 # JEV Classifier Benchmark: December 1–14
 
+## Current Status (as of Nov 30)
+
+Done and merged to `main` (PRs #1, #2):
+- Project skeleton, configs, and notebook stubs.
+- `src/data/datasets.py`: `Dataset` base class (`load` / `clean` / `split` / `prepare`) with
+  `Newsgroups20`, `AGNews`, `Banking77`, and a `DATASETS` registry.
+- `src/models/jev.py`: `JevClient` (`create_client`, `classify`, resumable `run`),
+  plus `load_predictions` and `quick_summary`.
+- Full Jev runs on all test sets, zero errors (`results/predictions/jev_*.csv`):
+
+  | Dataset | Test docs | Accuracy | P50 / P95 latency (s) | Input / output tokens |
+  |---|---|---|---|---|
+  | 20 Newsgroups | 7,532 | 0.818 | 0.083 / 0.115 | 7.0M / 1.8M |
+  | AG News | 7,600 | 0.871 | 0.081 / 0.127 | 2.7M / 0.4M |
+  | Banking77 | 3,080 | 0.787 | 0.088 / 0.118 | 3.1M / 2.6M |
+
+Not started: IMDb, all traditional ML baselines, DistilBERT, SetFit, and every
+`src/evaluation` and `src/utils` module (still stubs). Macro-F1, calibration, and dollar cost
+are not computed yet; the Jev CSVs already hold probabilities, latency, and token counts for them.
+
 ## Week 1: Implementation and Baselines
 
 ### December 1–3: Setup and Traditional ML (IN PROGRESS)
 - [ ] `01_dataset_exploration.ipynb`
-  - Prepare all four datasets.
-  - Verify train/test splits, labels, and class distributions.
+  - [x] Prepare 20 Newsgroups, AG News, and Banking77 (`Dataset` classes, size/class summary).
+  - [ ] Add the fourth dataset (IMDb) as a `Dataset` subclass.
+  - [ ] Verify labels and class distributions (plots/tables).
 - [ ] `02_baseline_experiments.ipynb`
   - Implement TF-IDF + Logistic Regression.
   - Implement TF-IDF + LinearSVC.
   - Implement TF-IDF + Naive Bayes.
   - Run traditional ML baselines across all datasets.
 
-### December 4–5: JEV and DistilBERT
+### December 4–5: JEV and DistilBERT (JEV part done early)
 - [ ] `03_jev_experiments.ipynb`
-  - Integrate JEV API.
-  - Test classification and confidence outputs.
-  - Run JEV across all four datasets.
-  - Collect accuracy, Macro-F1, and API costs.
+  - [x] Integrate JEV API (`JevClient`).
+  - [x] Test classification and confidence outputs.
+  - [x] Run JEV on 20 Newsgroups, AG News, and Banking77 (full test sets).
+  - [ ] Run JEV on IMDb.
+  - [ ] Collect Macro-F1 and API costs (accuracy and token counts are done).
 - [ ] `04_transformer_experiments.ipynb`
   - Fine-tune DistilBERT across all four datasets.
   - Collect predictions and metrics.
