@@ -17,7 +17,8 @@ from pathlib import Path
 import pandas as pd
 from typesafe_sdk import Choice, TypeSafeClient
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from src.utils.results import PREDICTIONS_DIR, REPO_ROOT, load_predictions
+
 PREDICTION_COLUMNS = [
     "idx",
     "true",
@@ -42,7 +43,7 @@ class JevClient:
 
     DEFAULT_INSTRUCTIONS = "Which category does this text belong to?"
     DEFAULT_MAX_CHARS = 8000  # apply the same truncation to every model's input
-    DEFAULT_OUT_DIR = REPO_ROOT / "results" / "predictions"
+    DEFAULT_OUT_DIR = PREDICTIONS_DIR
     DEFAULT_ENV_FILE = REPO_ROOT / ".env"
 
     def __init__(
@@ -148,14 +149,6 @@ class JevClient:
         preds = load_predictions(out_path)
         print(f"{name}: saved {len(preds)} rows -> {out_path}")
         return preds
-
-
-def load_predictions(path):
-    """Read a predictions CSV, keeping the latest successful row per document."""
-    df = pd.read_csv(path)
-    ok = df[df["error"].isna()].drop_duplicates("idx", keep="last")
-    failed = df[~df["idx"].isin(ok["idx"])].drop_duplicates("idx", keep="last")
-    return pd.concat([ok, failed]).sort_values("idx").reset_index(drop=True)
 
 
 def quick_summary(preds):

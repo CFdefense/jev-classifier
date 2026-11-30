@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from src.models.jev import JevClient, load_predictions, quick_summary
+from src.models.jev import JevClient, quick_summary
+from src.utils.results import load_predictions
 
 
 class FakeSDK:

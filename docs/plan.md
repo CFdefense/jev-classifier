@@ -5,33 +5,41 @@
 Done and merged to `main` (PRs #1, #2):
 - Project skeleton, configs, and notebook stubs.
 - `src/data/datasets.py`: `Dataset` base class (`load` / `clean` / `split` / `prepare`) with
-  `Newsgroups20`, `AGNews`, `Banking77`, and a `DATASETS` registry.
+  `Newsgroups20`, `AGNews`, `Banking77`, and a `DATASETS` registry (IMDb added below).
 - `src/models/jev.py`: `JevClient` (`create_client`, `classify`, resumable `run`),
   plus `load_predictions` and `quick_summary`.
-- Full Jev runs on all test sets, zero errors (`results/predictions/jev_*.csv`):
+- Full Jev runs on three test sets, zero errors (`results/predictions/jev_*.csv`).
 
-  | Dataset | Test docs | Accuracy | P50 / P95 latency (s) | Input / output tokens |
+Added on branch `baselines-and-evaluation`:
+- `IMDb` dataset (labels spelled `negative`/`positive`), notebook 01 distributions.
+- `ClassicalClassifier` (`src/models/classical.py`, settings in `configs/models.yaml`) and
+  `evaluate` (accuracy, Macro-F1). All models write the same predictions CSV format.
+- Baselines run on all four datasets (notebook 02). Accuracy / Macro-F1:
+
+  | Dataset | LogReg | LinearSVC | Naive Bayes | Jev |
   |---|---|---|---|---|
-  | 20 Newsgroups | 7,532 | 0.818 | 0.083 / 0.115 | 7.0M / 1.8M |
-  | AG News | 7,600 | 0.871 | 0.081 / 0.127 | 2.7M / 0.4M |
-  | Banking77 | 3,080 | 0.787 | 0.088 / 0.118 | 3.1M / 2.6M |
+  | 20 Newsgroups | 0.843 / 0.837 | 0.855 / 0.849 | 0.821 / 0.815 | 0.818 / 0.813 |
+  | AG News | 0.921 / 0.921 | 0.925 / 0.925 | 0.901 / 0.901 | 0.871 / 0.870 |
+  | Banking77 | 0.891 / 0.891 | 0.890 / 0.890 | 0.854 / 0.851 | 0.787 / 0.779 |
+  | IMDb | 0.904 / 0.904 | 0.904 / 0.904 | 0.872 / 0.872 | not run |
 
-Not started: IMDb, all traditional ML baselines, DistilBERT, SetFit, and every
-`src/evaluation` and `src/utils` module (still stubs). Macro-F1, calibration, and dollar cost
-are not computed yet; the Jev CSVs already hold probabilities, latency, and token counts for them.
+Not started: Jev on IMDb (25,000 API calls), DistilBERT, SetFit, calibration, inference
+benchmarks, cost, abstention. `src/evaluation` calibration/cost/performance/abstention and
+`src/utils/plotting.py` are still stubs. Baseline `latency_s` is batch time per document, not
+per-request latency, so notebook 07 needs its own timing for a fair comparison.
 
 ## Week 1: Implementation and Baselines
 
-### December 1–3: Setup and Traditional ML (IN PROGRESS)
-- [ ] `01_dataset_exploration.ipynb`
-  - [x] Prepare 20 Newsgroups, AG News, and Banking77 (`Dataset` classes, size/class summary).
-  - [ ] Add the fourth dataset (IMDb) as a `Dataset` subclass.
-  - [ ] Verify labels and class distributions (plots/tables).
-- [ ] `02_baseline_experiments.ipynb`
-  - Implement TF-IDF + Logistic Regression.
-  - Implement TF-IDF + LinearSVC.
-  - Implement TF-IDF + Naive Bayes.
-  - Run traditional ML baselines across all datasets.
+### December 1–3: Setup and Traditional ML (DONE)
+- [x] `01_dataset_exploration.ipynb`
+  - [x] Prepare 20 Newsgroups, AG News, Banking77, and IMDb (`Dataset` classes, size/class summary).
+  - [x] Add the fourth dataset (IMDb) as a `Dataset` subclass.
+  - [x] Verify labels and class distributions (plots/tables, words-per-document summary).
+- [x] `02_baseline_experiments.ipynb`
+  - [x] Implement TF-IDF + Logistic Regression.
+  - [x] Implement TF-IDF + LinearSVC (calibrated for probabilities).
+  - [x] Implement TF-IDF + Naive Bayes.
+  - [x] Run traditional ML baselines across all four datasets.
 
 ### December 4–5: JEV and DistilBERT (JEV part done early)
 - [ ] `03_jev_experiments.ipynb`
@@ -39,7 +47,8 @@ are not computed yet; the Jev CSVs already hold probabilities, latency, and toke
   - [x] Test classification and confidence outputs.
   - [x] Run JEV on 20 Newsgroups, AG News, and Banking77 (full test sets).
   - [ ] Run JEV on IMDb.
-  - [ ] Collect Macro-F1 and API costs (accuracy and token counts are done).
+  - [x] Collect Macro-F1 (`evaluate` in `src/evaluation/classification.py`).
+  - [ ] Collect API costs in dollars (token counts are recorded).
 - [ ] `04_transformer_experiments.ipynb`
   - Fine-tune DistilBERT across all four datasets.
   - Collect predictions and metrics.

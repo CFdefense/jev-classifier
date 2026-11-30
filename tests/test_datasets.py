@@ -7,6 +7,7 @@ from src.data.datasets import (
     DATASETS,
     AGNews,
     Dataset,
+    IMDb,
     Newsgroups20,
     get_labels,
     summarize,
@@ -35,7 +36,7 @@ def test_prepare_returns_clean_train_test_frames():
 
 
 def test_registry_names_match_classes():
-    assert set(DATASETS) == {"20newsgroups", "ag_news", "banking77"}
+    assert set(DATASETS) == {"20newsgroups", "ag_news", "banking77", "imdb"}
     assert all(name == cls.name for name, cls in DATASETS.items())
 
 
@@ -115,3 +116,16 @@ def test_huggingface_dataset_maps_labels_and_falls_back_to_next_id(
     assert data["train"]["label"].tolist() == ["Sports"]
     assert data["test"]["label"].tolist() == ["World", "Sports"]
     assert summarize({"ag_news": data}).loc["ag_news"].tolist() == [1, 2, 1]
+
+
+def test_imdb_clean_spells_out_label_names(tmp_path, monkeypatch):
+    names = ["neg", "pos"]
+    ds = {
+        "train": FakeSplit(pd.DataFrame({"text": ["bad"], "label": [0]}), names),
+        "test": FakeSplit(pd.DataFrame({"text": ["good"], "label": [1]}), names),
+    }
+    monkeypatch.setattr("src.data.datasets.load_dataset", lambda *a, **k: ds)
+
+    data = IMDb(raw_dir=tmp_path).prepare()
+    assert data["train"]["label"].tolist() == ["negative"]
+    assert data["test"]["label"].tolist() == ["positive"]

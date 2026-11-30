@@ -22,7 +22,8 @@ from pathlib import Path
 import pandas as pd
 from datasets import load_dataset
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from src.utils.results import REPO_ROOT
+
 RAW_DIR = REPO_ROOT / "data" / "raw"
 
 COLUMNS = ["text", "label"]
@@ -151,7 +152,18 @@ class Banking77(HuggingFaceDataset):
     hf_ids = ("PolyAI/banking77", "legacy-datasets/banking77")
 
 
-DATASETS = {cls.name: cls for cls in (Newsgroups20, AGNews, Banking77)}
+class IMDb(HuggingFaceDataset):
+    name = "imdb"
+    hf_ids = ("stanfordnlp/imdb", "imdb")
+
+    def clean(self, df):
+        """Spell out the label names: Jev reads them as the class criteria."""
+        df = super().clean(df)
+        df["label"] = df["label"].map({"neg": "negative", "pos": "positive"})
+        return df
+
+
+DATASETS = {cls.name: cls for cls in (Newsgroups20, AGNews, Banking77, IMDb)}
 
 
 def load_all(raw_dir=RAW_DIR):
