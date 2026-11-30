@@ -77,46 +77,32 @@ class Newsgroups20(Dataset):
         super().__init__(raw_dir)
         self.download = download
 
-    def _download(self):
-        """Download and extract 20news-bydate into raw_dir if it isn't there yet."""
-        self.raw_dir.mkdir(parents=True, exist_ok=True)
-        if (self.raw_dir / "20news-bydate-train").exists():
-            return
-        archive = self.raw_dir / "20news-bydate.tar.gz"
-        if not archive.exists():
-            urllib.request.urlretrieve(self.url, archive)
-        with tarfile.open(archive, "r:gz") as tar:
-            tar.extractall(self.raw_dir)
-
-    @staticmethod
-    def _read_folder(main_dir):
-        """Walk main_dir/<category>/<file> into a DataFrame of text, label."""
-        # Read the main directory's contents: the list of 20 category folders
-        listdir = sorted(
-            d for d in os.listdir(main_dir) if os.path.isdir(os.path.join(main_dir, d))
-        )
-
-        datalist = []
-        for dirname in listdir:
-            # Read the category folder's contents: the list of document files
-            listfiles = sorted(os.listdir(os.path.join(main_dir, dirname)))
-            for filename in listfiles:
-                path = os.path.join(main_dir, dirname, filename)
-                with open(path, encoding="latin1", errors="ignore") as f:
-                    text = f.read()
-                datalist.append((text, dirname))
-
-        return pd.DataFrame(datalist, columns=COLUMNS)
-
     def load(self):
-        if self.download:
-            self._download()
-        parts = []
+        """Download 20news-bydate if needed, then walk its folders into a DataFrame."""
+        if self.download and not (self.raw_dir / "20news-bydate-train").exists():
+            self.raw_dir.mkdir(parents=True, exist_ok=True)
+            archive = self.raw_dir / "20news-bydate.tar.gz"
+            if not archive.exists():
+                urllib.request.urlretrieve(self.url, archive)
+            with tarfile.open(archive, "r:gz") as tar:
+                tar.extractall(self.raw_dir)
+
+        # Each split is main_dir/<category>/<file>
+        datalist = []
         for part in ("train", "test"):
-            df = self._read_folder(self.raw_dir / f"20news-bydate-{part}")
-            df["split"] = part
-            parts.append(df)
-        return pd.concat(parts, ignore_index=True)
+            main_dir = self.raw_dir / f"20news-bydate-{part}"
+            # Read the main directory's contents: the list of 20 category folders
+            listdir = sorted(d for d in os.listdir(main_dir) if (main_dir / d).is_dir())
+            for dirname in listdir:
+                # Read the category folder's contents: the list of document files
+                listfiles = sorted(os.listdir(main_dir / dirname))
+                for filename in listfiles:
+                    path = main_dir / dirname / filename
+                    with open(path, encoding="latin1", errors="ignore") as f:
+                        text = f.read()
+                    datalist.append((text, dirname, part))
+
+        return pd.DataFrame(datalist, columns=[*COLUMNS, "split"])
 
 
 class HuggingFaceDataset(Dataset):
