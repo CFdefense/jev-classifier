@@ -24,3 +24,15 @@ def test_evaluate_excludes_error_rows_and_counts_them():
     result = evaluate(preds)
     assert (result["n"], result["errors"]) == (3, 1)
     assert result["accuracy"] == 1.0
+
+
+def test_evaluate_treats_missing_pred_as_failed_without_error_column():
+    preds = pd.DataFrame({"true": ["a", "b"], "pred": ["a", float("nan")]})
+    result = evaluate(preds)
+    assert (result["n"], result["errors"], result["accuracy"]) == (2, 1, 1.0)
+
+
+def test_evaluate_raises_when_nothing_succeeded():
+    preds = pd.DataFrame({"true": ["a"], "pred": [float("nan")]})
+    with pytest.raises(ValueError, match="no successful"):
+        evaluate(preds)
