@@ -1,3 +1,4 @@
+import os
 import sys
 import types
 from types import SimpleNamespace
@@ -36,11 +37,22 @@ def test_defaults_come_from_class_and_can_be_overridden(tmp_path):
     assert JevClient(FakeSDK(), max_chars=3).max_chars == 3
 
 
-def test_from_env_requires_api_key(monkeypatch):
+def test_create_client_requires_api_key(monkeypatch, tmp_path):
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
-    monkeypatch.setattr("src.models.jev.load_env", lambda: None)
     with pytest.raises(RuntimeError):
-        JevClient.from_env()
+        JevClient.create_client(env_file=tmp_path / "missing.env")
+
+
+def test_create_client_reads_key_from_env_file(monkeypatch, tmp_path):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text("# comment\nTYPESAFE_API_KEY='from-file'\n")
+    assert isinstance(JevClient.create_client(env_file=env_file), FakeSDK)
+    assert os.environ["TYPESAFE_API_KEY"] == "from-file"
+    monkeypatch.delenv("TYPESAFE_API_KEY")  # undo the setdefault for later tests
+
+
+def test_from_env_wraps_created_client(monkeypatch):
     monkeypatch.setenv("TYPESAFE_API_KEY", "k")
     assert isinstance(JevClient.from_env().client, FakeSDK)
 

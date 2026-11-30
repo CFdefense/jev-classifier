@@ -22,18 +22,6 @@ PREDICTION_COLUMNS = [
 ]
 
 
-def load_env(path=REPO_ROOT / ".env"):
-    """Read KEY=value lines from .env into os.environ (no extra dependency)."""
-    path = Path(path)
-    if not path.exists():
-        return
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            key, value = line.split("=", 1)
-            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
-
-
 class JevClient:
     """Jev classifier built on the TypeSafe SDK client.
 
@@ -46,6 +34,7 @@ class JevClient:
     DEFAULT_INSTRUCTIONS = "Which category does this text belong to?"
     DEFAULT_MAX_CHARS = 8000  # apply the same truncation to every model's input
     DEFAULT_OUT_DIR = REPO_ROOT / "results" / "predictions"
+    DEFAULT_ENV_FILE = REPO_ROOT / ".env"
 
     def __init__(
         self,
@@ -59,12 +48,22 @@ class JevClient:
         self.max_chars = max_chars or self.DEFAULT_MAX_CHARS
         self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
 
-    @staticmethod
-    def create_client():
-        """Create a TypeSafe client, reading TYPESAFE_API_KEY from .env if needed."""
+    @classmethod
+    def create_client(cls, env_file=None):
+        """Create a TypeSafe client, reading TYPESAFE_API_KEY from .env if needed.
+
+        Plain KEY=value lines in the env file fill in variables that aren't
+        already set in the environment.
+        """
         from typesafe_sdk import TypeSafeClient
 
-        load_env()
+        env_file = Path(env_file or cls.DEFAULT_ENV_FILE)
+        if env_file.exists():
+            for line in env_file.read_text().splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
         if not os.environ.get("TYPESAFE_API_KEY"):
             raise RuntimeError("Set TYPESAFE_API_KEY in .env (see .env.example)")
         return TypeSafeClient()
