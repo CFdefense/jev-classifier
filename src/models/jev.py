@@ -1,7 +1,8 @@
 """TypeSafe Jev wrapper for the benchmark.
 
-``JevClient`` wraps the TypeSafe SDK client: ``JevClient.from_env()`` creates
-it, ``classify`` labels one text and ``run`` labels a whole test set.
+``JevClient`` wraps the TypeSafe SDK client: ``JevClient()`` creates the SDK
+client from ``TYPESAFE_API_KEY``, ``classify`` labels one text and ``run`` labels
+a whole test set.
 
 ``run`` writes one CSV row per test document as it goes, so a crash, rate
 limit or sleeping laptop never loses work: rerun it and it resumes.
@@ -35,8 +36,8 @@ class JevClient:
 
     The ``DEFAULT_*`` class attributes are the defaults (subclasses may override
     them); pass an argument to the constructor to override one per instance.
-    Use ``from_env()`` to build a client from ``TYPESAFE_API_KEY``; use
-    ``create_client()`` only when you need the bare SDK client.
+    With no ``client`` argument it creates one via ``create_client()``, which
+    reads ``TYPESAFE_API_KEY``; pass a client to use your own.
     """
 
     DEFAULT_INSTRUCTIONS = "Which category does this text belong to?"
@@ -46,12 +47,12 @@ class JevClient:
 
     def __init__(
         self,
-        client,
+        client=None,
         instructions=None,
         max_chars=None,
         out_dir=None,
     ):
-        self.client = client
+        self.client = self.create_client() if client is None else client
         self.instructions = instructions or self.DEFAULT_INSTRUCTIONS
         self.max_chars = max_chars or self.DEFAULT_MAX_CHARS
         self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
@@ -73,11 +74,6 @@ class JevClient:
         if not os.environ.get("TYPESAFE_API_KEY"):
             raise RuntimeError("Set TYPESAFE_API_KEY in .env (see .env.example)")
         return TypeSafeClient()
-
-    @classmethod
-    def from_env(cls, **kwargs):
-        """Build a JevClient around a new TypeSafe client (key read from .env)."""
-        return cls(cls.create_client(), **kwargs)
 
     def classify(self, text, labels):
         """Classify one text. Returns (pred, {label: prob}, latency_s, usage)."""

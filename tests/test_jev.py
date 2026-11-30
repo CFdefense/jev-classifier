@@ -48,9 +48,11 @@ def test_create_client_reads_key_from_env_file(monkeypatch, tmp_path):
     monkeypatch.delenv("TYPESAFE_API_KEY")  # undo the setdefault for later tests
 
 
-def test_from_env_wraps_created_client(monkeypatch):
+def test_constructor_creates_client_when_none_given(monkeypatch):
     monkeypatch.setenv("TYPESAFE_API_KEY", "k")
-    assert isinstance(JevClient.from_env().client, FakeSDK)
+    assert isinstance(JevClient().client, FakeSDK)
+    sdk = FakeSDK()
+    assert JevClient(sdk).client is sdk
 
 
 def test_subclass_can_override_class_defaults():
