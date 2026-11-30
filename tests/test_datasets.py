@@ -129,3 +129,14 @@ def test_imdb_clean_spells_out_label_names(tmp_path, monkeypatch):
     data = IMDb(raw_dir=tmp_path).prepare()
     assert data["train"]["label"].tolist() == ["negative"]
     assert data["test"]["label"].tolist() == ["positive"]
+
+
+def test_imdb_clean_rejects_unknown_label(tmp_path, monkeypatch):
+    names = ["neg", "mixed"]
+    ds = {
+        "train": FakeSplit(pd.DataFrame({"text": ["a"], "label": [1]}), names),
+        "test": FakeSplit(pd.DataFrame({"text": ["b"], "label": [0]}), names),
+    }
+    monkeypatch.setattr("src.data.datasets.load_dataset", lambda *a, **k: ds)
+    with pytest.raises(KeyError):
+        IMDb(raw_dir=tmp_path).prepare()

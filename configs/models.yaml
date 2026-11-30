@@ -1,4 +1,9 @@
 # Model hyperparameters and settings
+# Values are fixed a priori (common defaults for TF-IDF baselines); none were
+# tuned on the test splits.
+
+# Same truncation as JevClient.DEFAULT_MAX_CHARS, so every model sees the same text
+max_chars: 8000
 
 # TF-IDF features shared by every classical baseline
 tfidf:
@@ -10,11 +15,13 @@ tfidf:
 logreg:
   C: 10.0
   max_iter: 1000
+  random_state: 0
 
 # Wrapped in CalibratedClassifierCV so it can output probabilities
 linearsvc:
   C: 1.0
   calibration_cv: 3
+  random_state: 0
 
 naive_bayes:
   alpha: 0.1

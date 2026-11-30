@@ -17,6 +17,7 @@ from pathlib import Path
 import pandas as pd
 from typesafe_sdk import Choice, TypeSafeClient
 
+from src.evaluation.classification import evaluate
 from src.utils.results import PREDICTIONS_DIR, REPO_ROOT, load_predictions
 
 PREDICTION_COLUMNS = [
@@ -152,12 +153,14 @@ class JevClient:
 
 
 def quick_summary(preds):
-    """Accuracy, error count and latency for a predictions DataFrame."""
+    """Scores, latency and token counts for a Jev predictions DataFrame."""
     ok = preds[preds["error"].isna()]
+    scores = evaluate(preds)
     return {
-        "n": len(preds),
-        "errors": int(preds["error"].notna().sum()),
-        "accuracy": round(float((ok["true"] == ok["pred"]).mean()), 4),
+        "n": scores["n"],
+        "errors": scores["errors"],
+        "accuracy": round(scores["accuracy"], 4),
+        "macro_f1": round(scores["macro_f1"], 4),
         "p50_latency_s": round(float(ok["latency_s"].median()), 4),
         "p95_latency_s": round(float(ok["latency_s"].quantile(0.95)), 4),
         "input_tokens": int(ok["input_tokens"].sum()),

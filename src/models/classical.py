@@ -51,12 +51,13 @@ class ClassicalClassifier:
             estimator = MultinomialNB(**params)
 
         self.kind = kind
+        self.max_chars = config["max_chars"]
         self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
         self.pipeline = make_pipeline(TfidfVectorizer(**tfidf), estimator)
 
     def fit(self, train_df):
         """Fit on a DataFrame with ``text`` and ``label`` columns."""
-        self.pipeline.fit(train_df["text"], train_df["label"])
+        self.pipeline.fit(train_df["text"].str[: self.max_chars], train_df["label"])
         return self
 
     def run(self, name, test_df):
@@ -66,7 +67,7 @@ class ClassicalClassifier:
         documents (the same for every row), not a per-request latency.
         """
         t0 = time.perf_counter()
-        probs = self.pipeline.predict_proba(test_df["text"])
+        probs = self.pipeline.predict_proba(test_df["text"].str[: self.max_chars])
         latency = (time.perf_counter() - t0) / len(test_df)
 
         classes = self.pipeline.classes_

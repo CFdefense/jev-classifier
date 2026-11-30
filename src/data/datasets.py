@@ -155,11 +155,12 @@ class Banking77(HuggingFaceDataset):
 class IMDb(HuggingFaceDataset):
     name = "imdb"
     hf_ids = ("stanfordnlp/imdb", "imdb")
+    LABEL_NAMES = {"neg": "negative", "pos": "positive"}
 
     def clean(self, df):
-        """Spell out the label names: Jev reads them as the class criteria."""
+        """Spell out the label names (Jev reads them as the class criteria)."""
         df = super().clean(df)
-        df["label"] = df["label"].map({"neg": "negative", "pos": "positive"})
+        df["label"] = [self.LABEL_NAMES[label] for label in df["label"]]
         return df
 
 
