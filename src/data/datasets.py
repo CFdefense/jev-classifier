@@ -1,13 +1,22 @@
-# Load AG News, Banking77, etc
 """Dataset loading for the JEV benchmark.
 
-Every loader returns {"train": DataFrame, "test": DataFrame} with two columns:
-``text`` (str) and ``label`` (str label name), so all models see the same format.
+Each dataset is a subclass of :class:`Dataset` and implements three steps:
+
+* ``load()``  - read the raw data into one DataFrame with ``text``, ``label``
+  (str label name) and ``split`` ("train" / "test") columns.
+* ``clean()`` - dataset-specific text/label cleanup (the base class does the
+  minimal normalisation every dataset needs).
+* ``split()`` - break the cleaned DataFrame into ``{"train": df, "test": df}``.
+
+``prepare()`` runs all three, so every dataset hands models the same format:
+``{"train": DataFrame, "test": DataFrame}`` with columns ``text`` and ``label``.
+To add a dataset, subclass :class:`Dataset` and register it in ``DATASETS``.
 """
 
 import os
 import tarfile
 import urllib.request
+from abc import ABC, abstractmethod
 from pathlib import Path
 
 import pandas as pd
@@ -15,101 +24,147 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = REPO_ROOT / "data" / "raw"
 
-NEWSGROUPS_URL = "http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz"
-
-# Hugging Face IDs to try in order, in case a dataset gets moved or renamed
-HF_DATASETS = {
-    "ag_news": ["fancyzhx/ag_news", "ag_news"],
-    "banking77": ["PolyAI/banking77", "legacy-datasets/banking77"],
-}
+COLUMNS = ["text", "label"]
 
 
-# --------------------------------------------------------------------------- #
-# 20 Newsgroups (loaded from the folder structure, per the course tip)
-# --------------------------------------------------------------------------- #
-def download_20newsgroups(raw_dir=RAW_DIR):
-    """Download and extract 20news-bydate into raw_dir if it isn't there yet."""
-    raw_dir = Path(raw_dir)
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    if (raw_dir / "20news-bydate-train").exists():
-        return
-    archive = raw_dir / "20news-bydate.tar.gz"
-    if not archive.exists():
-        urllib.request.urlretrieve(NEWSGROUPS_URL, archive)
-    with tarfile.open(archive, "r:gz") as tar:
-        tar.extractall(raw_dir)
+class Dataset(ABC):
+    """Base class for a benchmark dataset (load -> clean -> split)."""
+
+    name: str
+
+    def __init__(self, raw_dir=RAW_DIR):
+        self.raw_dir = Path(raw_dir)
+
+    @abstractmethod
+    def load(self) -> pd.DataFrame:
+        """Return every document as a DataFrame: text, label, split."""
+
+    def clean(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Normalise dtypes. Override to add dataset-specific cleaning."""
+        df = df.copy()
+        df["text"] = df["text"].astype(str)
+        df["label"] = df["label"].astype(str)
+        return df
+
+    def split(self, df: pd.DataFrame) -> dict[str, pd.DataFrame]:
+        """Split on the ``split`` column into train/test DataFrames.
+
+        Each split gets its own 0..n-1 index, which Jev uses as the row id in
+        its prediction CSVs.
+        """
+        return {
+            part: df[df["split"] == part][COLUMNS].reset_index(drop=True)
+            for part in ("train", "test")
+        }
+
+    def prepare(self) -> dict[str, pd.DataFrame]:
+        """Load, clean and split: ``{"train": df, "test": df}``."""
+        return self.split(self.clean(self.load()))
 
 
-def load_newsgroups_split(main_dir):
-    """Walk main_dir/<category>/<file> into a DataFrame (listdir/listfiles/datalist)."""
-    # Read the main directory's contents: the list of 20 category folders
-    listdir = sorted(
-        d for d in os.listdir(main_dir) if os.path.isdir(os.path.join(main_dir, d))
-    )
+class Newsgroups20(Dataset):
+    name = "20newsgroups"
+    url = "http://qwone.com/~jason/20Newsgroups/20news-bydate.tar.gz"
 
-    datalist = []
-    for dirname in listdir:
-        # Read the category folder's contents: the list of document files
-        listfiles = sorted(os.listdir(os.path.join(main_dir, dirname)))
-        for filename in listfiles:
-            path = os.path.join(main_dir, dirname, filename)
-            with open(path, encoding="latin1", errors="ignore") as f:
-                text = f.read()
-            datalist.append((dirname, filename, text))
+    def __init__(self, raw_dir=RAW_DIR, download=True):
+        super().__init__(raw_dir)
+        self.download = download
 
-    df = pd.DataFrame(datalist, columns=["label", "filename", "text"])
-    return df[["text", "label"]]
+    def _download(self):
+        """Download and extract 20news-bydate into raw_dir if it isn't there yet."""
+        self.raw_dir.mkdir(parents=True, exist_ok=True)
+        if (self.raw_dir / "20news-bydate-train").exists():
+            return
+        archive = self.raw_dir / "20news-bydate.tar.gz"
+        if not archive.exists():
+            urllib.request.urlretrieve(self.url, archive)
+        with tarfile.open(archive, "r:gz") as tar:
+            tar.extractall(self.raw_dir)
 
-
-def load_20newsgroups(raw_dir=RAW_DIR, download=True):
-    raw_dir = Path(raw_dir)
-    if download:
-        download_20newsgroups(raw_dir)
-    return {
-        "train": load_newsgroups_split(raw_dir / "20news-bydate-train"),
-        "test": load_newsgroups_split(raw_dir / "20news-bydate-test"),
-    }
-
-
-# --------------------------------------------------------------------------- #
-# Hugging Face datasets
-# --------------------------------------------------------------------------- #
-def load_hf(names, text_col="text", raw_dir=RAW_DIR):
-    """Load a Hugging Face dataset, converting integer labels to label names."""
-    from datasets import load_dataset
-
-    last_err = None
-    for name in names:
-        try:
-            ds = load_dataset(name, cache_dir=str(Path(raw_dir) / "hf"))
-            break
-        except Exception as e:  # try the next ID
-            last_err = e
-    else:
-        raise last_err
-
-    label_names = ds["train"].features["label"].names
-    out = {}
-    for split in ["train", "test"]:
-        df = ds[split].to_pandas()
-        out[split] = pd.DataFrame(
-            {
-                "text": df[text_col].astype(str),
-                "label": [label_names[i] for i in df["label"]],
-            }
+    @staticmethod
+    def _read_folder(main_dir):
+        """Walk main_dir/<category>/<file> into a DataFrame of text, label."""
+        # Read the main directory's contents: the list of 20 category folders
+        listdir = sorted(
+            d for d in os.listdir(main_dir) if os.path.isdir(os.path.join(main_dir, d))
         )
-    return out
+
+        datalist = []
+        for dirname in listdir:
+            # Read the category folder's contents: the list of document files
+            listfiles = sorted(os.listdir(os.path.join(main_dir, dirname)))
+            for filename in listfiles:
+                path = os.path.join(main_dir, dirname, filename)
+                with open(path, encoding="latin1", errors="ignore") as f:
+                    text = f.read()
+                datalist.append((text, dirname))
+
+        return pd.DataFrame(datalist, columns=COLUMNS)
+
+    def load(self):
+        if self.download:
+            self._download()
+        parts = []
+        for part in ("train", "test"):
+            df = self._read_folder(self.raw_dir / f"20news-bydate-{part}")
+            df["split"] = part
+            parts.append(df)
+        return pd.concat(parts, ignore_index=True)
 
 
-# --------------------------------------------------------------------------- #
-# Everything at once
-# --------------------------------------------------------------------------- #
+class HuggingFaceDataset(Dataset):
+    """A Hugging Face dataset with ``train``/``test`` splits and a ClassLabel."""
+
+    # Hub IDs to try in order, in case a dataset gets moved or renamed
+    hf_ids: list[str]
+    text_col = "text"
+
+    def load(self):
+        from datasets import load_dataset
+
+        last_err = None
+        for hf_id in self.hf_ids:
+            try:
+                ds = load_dataset(hf_id, cache_dir=str(self.raw_dir / "hf"))
+                break
+            except Exception as e:  # try the next ID
+                last_err = e
+        else:
+            raise last_err
+
+        # Convert integer labels to label names
+        label_names = ds["train"].features["label"].names
+        parts = []
+        for part in ("train", "test"):
+            df = ds[part].to_pandas()
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "text": df[self.text_col],
+                        "label": [label_names[i] for i in df["label"]],
+                        "split": part,
+                    }
+                )
+            )
+        return pd.concat(parts, ignore_index=True)
+
+
+class AGNews(HuggingFaceDataset):
+    name = "ag_news"
+    hf_ids = ["fancyzhx/ag_news", "ag_news"]
+
+
+class Banking77(HuggingFaceDataset):
+    name = "banking77"
+    hf_ids = ["PolyAI/banking77", "legacy-datasets/banking77"]
+
+
+DATASETS = {cls.name: cls for cls in (Newsgroups20, AGNews, Banking77)}
+
+
 def load_all(raw_dir=RAW_DIR):
     """Return {dataset_name: {"train": df, "test": df}} for every dataset."""
-    data = {"20newsgroups": load_20newsgroups(raw_dir)}
-    for name, ids in HF_DATASETS.items():
-        data[name] = load_hf(ids, raw_dir=raw_dir)
-    return data
+    return {name: cls(raw_dir).prepare() for name, cls in DATASETS.items()}
 
 
 def get_labels(data, name):

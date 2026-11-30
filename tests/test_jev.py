@@ -1,0 +1,72 @@
+import sys
+import types
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from src.models.jev import JevClient, load_predictions, quick_summary
+
+
+class FakeSDK:
+    def __init__(self):
+        self.texts = []
+
+    def system_one(self, text, schema):
+        self.texts.append(text)
+        if text == "boom":
+            raise RuntimeError("api down")
+        ans = SimpleNamespace(choice="a", probabilities={"a": 0.9, "b": 0.1})
+        usage = SimpleNamespace(input_tokens=5, output_tokens=2)
+        return SimpleNamespace(choices={"label": ans}, usage=usage)
+
+
+@pytest.fixture(autouse=True)
+def fake_typesafe_module(monkeypatch):
+    mod = types.ModuleType("typesafe_sdk")
+    mod.Choice = lambda **kw: SimpleNamespace(**kw)
+    mod.TypeSafeClient = FakeSDK
+    monkeypatch.setitem(sys.modules, "typesafe_sdk", mod)
+
+
+def test_defaults_come_from_class_and_can_be_overridden(tmp_path):
+    jev = JevClient(FakeSDK(), out_dir=tmp_path)
+    assert jev.instructions == JevClient.DEFAULT_INSTRUCTIONS
+    assert jev.max_chars == JevClient.DEFAULT_MAX_CHARS
+    assert JevClient(FakeSDK(), max_chars=3).max_chars == 3
+
+
+def test_from_env_requires_api_key(monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.setattr("src.models.jev.load_env", lambda: None)
+    with pytest.raises(RuntimeError):
+        JevClient.from_env()
+    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
+    assert isinstance(JevClient.from_env().client, FakeSDK)
+
+
+def test_classify_truncates_input(tmp_path):
+    sdk = FakeSDK()
+    pred, probs, latency, usage = JevClient(sdk, max_chars=4).classify(
+        "abcdefgh", ["a", "b"]
+    )
+    assert sdk.texts == ["abcd"]
+    assert pred == "a" and probs["a"] == 0.9 and latency >= 0
+    assert usage.input_tokens == 5
+
+
+def test_run_writes_csv_and_resumes_retrying_errors(tmp_path):
+    df = pd.DataFrame({"text": ["x", "boom"], "label": ["a", "b"]})
+    jev = JevClient(FakeSDK(), out_dir=tmp_path)
+
+    preds = jev.run("toy", df, ["a", "b"], log_every=0)
+    assert preds["error"].notna().sum() == 1
+    assert (tmp_path / "jev_toy.csv").exists()
+
+    sdk = FakeSDK()
+    JevClient(sdk, out_dir=tmp_path).run("toy", df, ["a", "b"], log_every=0)
+    assert sdk.texts == ["boom"]  # only the failed row is retried
+
+    ok = load_predictions(tmp_path / "jev_toy.csv")
+    assert len(ok) == 2
+    assert quick_summary(ok.iloc[:1])["accuracy"] == 1.0
