@@ -36,8 +36,9 @@ class DistilBertClassifier:
         with open(config_file or self.DEFAULT_CONFIG_FILE) as f:
             config = yaml.safe_load(f)
         self.params = config["distilbert"]
-        self.max_chars = config["max_chars"]
+        self.max_chars = config["max_chars"]  # same truncation as other models
         self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
+        # Prefer the fastest available accelerator: CUDA, then Apple MPS, then CPU
         if device is None:
             if torch.cuda.is_available():
                 device = "cuda"
@@ -47,16 +48,16 @@ class DistilBertClassifier:
                 device = "cpu"
         self.device = torch.device(device)
         self.tokenizer = AutoTokenizer.from_pretrained(self.params["model_name"])
-        self.classes = None
-        self.model = None
+        self.classes = None  # sorted label names, set by fit()
+        self.model = None  # created in fit() because it needs the number of classes
 
     def encode(self, texts):
         """Tokenize a list of texts into a batch of tensors on the device."""
         batch = self.tokenizer(
-            [t[: self.max_chars] for t in texts],
-            truncation=True,
+            [t[: self.max_chars] for t in texts],  # cheap char cut first
+            truncation=True,  # then cut to max_length tokens
             max_length=self.params["max_length"],
-            padding=True,
+            padding=True,  # pad to the longest text in this batch only
             return_tensors="pt",
         )
         return {k: v.to(self.device) for k, v in batch.items()}
@@ -64,37 +65,43 @@ class DistilBertClassifier:
     def fit(self, train_df):
         """Fine-tune on a DataFrame with ``text`` and ``label`` columns."""
         p = self.params
-        torch.manual_seed(p["seed"])
+        torch.manual_seed(p["seed"])  # seeds the new classification head's weights
+        # Label names -> integer ids; sorted order is reused to decode predictions
         self.classes = sorted(train_df["label"].unique())
         label_ids = train_df["label"].map({c: i for i, c in enumerate(self.classes)})
         texts = train_df["text"].tolist()
         targets = torch.tensor(label_ids.to_numpy())
 
+        # Pretrained encoder plus a freshly initialised classification head
         self.model = AutoModelForSequenceClassification.from_pretrained(
             p["model_name"], num_labels=len(self.classes)
         ).to(self.device)
-        steps_per_epoch = -(-len(texts) // p["batch_size"])
+        steps_per_epoch = -(-len(texts) // p["batch_size"])  # ceiling division
         total_steps = steps_per_epoch * p["epochs"]
         optimizer = torch.optim.AdamW(
             self.model.parameters(),
             lr=p["learning_rate"],
             weight_decay=p["weight_decay"],
         )
+        # Learning rate ramps up over the warmup steps, then decays linearly to zero
         scheduler = get_linear_schedule_with_warmup(
             optimizer, int(p["warmup_ratio"] * total_steps), total_steps
         )
 
         self.model.train()
         started = time.perf_counter()
-        generator = torch.Generator().manual_seed(p["seed"])
+        generator = torch.Generator().manual_seed(p["seed"])  # reproducible shuffling
         for epoch in range(p["epochs"]):
+            # Reshuffle the training order every epoch
             order = torch.randperm(len(texts), generator=generator)
             total_loss = 0.0
             for start in range(0, len(texts), p["batch_size"]):
                 ids = order[start : start + p["batch_size"]]
                 batch = self.encode([texts[i] for i in ids])
+                # Passing labels makes the model return the cross-entropy loss
                 loss = self.model(**batch, labels=targets[ids].to(self.device)).loss
                 loss.backward()
+                # Cap the gradient norm so one bad batch can't destabilise training
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
                 optimizer.step()
                 scheduler.step()
@@ -104,6 +111,7 @@ class DistilBertClassifier:
                 if step % self.LOG_EVERY_STEPS == 0:
                     done = epoch * steps_per_epoch + step
                     elapsed = time.perf_counter() - started
+                    # ETA assumes the remaining steps run at the average pace so far
                     eta = elapsed / done * (total_steps - done)
                     print(
                         f"epoch {epoch + 1}/{p['epochs']} step {step}/{steps_per_epoch}"
@@ -123,17 +131,19 @@ class DistilBertClassifier:
         """
         texts = test_df["text"].tolist()
         size = self.params["eval_batch_size"]
-        self.model.eval()
+        self.model.eval()  # turn off dropout
         t0 = time.perf_counter()
         chunks = []
-        with torch.no_grad():
+        with torch.no_grad():  # no gradients needed for inference
             for start in range(0, len(texts), size):
                 logits = self.model(**self.encode(texts[start : start + size])).logits
+                # Softmax turns logits into per-class probabilities
                 chunks.append(torch.softmax(logits, dim=-1).cpu())
         probs = torch.cat(chunks).numpy()
         latency = (time.perf_counter() - t0) / len(texts)
 
         classes = self.classes
+        # One row per document, in the same columns as every other model's CSV
         preds = pd.DataFrame(
             {
                 "idx": test_df.index,

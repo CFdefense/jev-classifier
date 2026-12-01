@@ -72,6 +72,7 @@ class JevClient:
                 line = line.strip()
                 if line and not line.startswith("#") and "=" in line:
                     key, value = line.split("=", 1)
+                    # setdefault: a variable already in the environment wins
                     os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
         if not os.environ.get("TYPESAFE_API_KEY"):
             raise RuntimeError("Set TYPESAFE_API_KEY in .env (see .env.example)")
@@ -80,6 +81,7 @@ class JevClient:
     def classify(self, text, labels):
         """Classify one text. Returns (pred, {label: prob}, latency_s, usage)."""
         t0 = time.perf_counter()
+        # One "label" choice whose options are the dataset's classes
         resp = self.client.system_one(
             text[: self.max_chars],
             {
@@ -89,7 +91,7 @@ class JevClient:
                 )
             },
         )
-        latency = time.perf_counter() - t0
+        latency = time.perf_counter() - t0  # wall-clock time of the API call
         ans = resp.choices["label"]
         return (
             ans.choice,
@@ -108,8 +110,10 @@ class JevClient:
             test_df = test_df.sample(n=n, random_state=seed)
 
         self.out_dir.mkdir(parents=True, exist_ok=True)
+        # Sample runs get an _n<N> suffix so they never mix with full-run results
         out_path = self.out_dir / f"jev_{name}{f'_n{n}' if n else ''}.csv"
 
+        # Resume: skip documents already predicted successfully in an earlier run
         done = set()
         if out_path.exists():
             prev = pd.read_csv(out_path)
@@ -117,7 +121,7 @@ class JevClient:
             print(f"{name}: resuming, {len(done)} already done")
 
         new_file = not out_path.exists()
-        with open(out_path, "a", newline="") as f:
+        with open(out_path, "a", newline="") as f:  # append so earlier rows are kept
             writer = csv.writer(f)
             if new_file:
                 writer.writerow(PREDICTION_COLUMNS)
@@ -140,13 +144,15 @@ class JevClient:
                         ]
                     )
                 except Exception as e:
+                    # Record the failure instead of stopping; a rerun retries this row
                     writer.writerow(
                         [idx, row["label"], "", "", "", "", "", "", repr(e)]
                     )
-                f.flush()
+                f.flush()  # write each row to disk immediately so a crash loses nothing
                 if log_every and i % log_every == 0:
                     print(f"{name}: {i}/{len(test_df)}")
 
+        # Reload from disk so the result includes rows from earlier (resumed) runs
         preds = load_predictions(out_path)
         print(f"{name}: saved {len(preds)} rows -> {out_path}")
         return preds
@@ -154,7 +160,7 @@ class JevClient:
 
 def quick_summary(preds):
     """Scores, latency and token counts for a Jev predictions DataFrame."""
-    ok = preds[preds["error"].isna()]
+    ok = preds[preds["error"].isna()]  # latency/tokens only exist on success
     scores = evaluate(preds)
     return {
         "n": scores["n"],

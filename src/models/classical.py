@@ -40,19 +40,22 @@ class ClassicalClassifier:
             config = yaml.safe_load(f)
 
         tfidf = dict(config["tfidf"])
-        tfidf["ngram_range"] = tuple(tfidf["ngram_range"])
+        tfidf["ngram_range"] = tuple(tfidf["ngram_range"])  # YAML gives a list
         params = dict(config[kind])
         if kind == "logreg":
             estimator = LogisticRegression(**params)
         elif kind == "linearsvc":
+            # LinearSVC has no predict_proba, so wrap it in a calibrator that
+            # learns probabilities by cross-validation
             cv = params.pop("calibration_cv")
             estimator = CalibratedClassifierCV(LinearSVC(**params), cv=cv)
         else:
             estimator = MultinomialNB(**params)
 
         self.kind = kind
-        self.max_chars = config["max_chars"]
+        self.max_chars = config["max_chars"]  # same truncation as other models
         self.out_dir = Path(out_dir or self.DEFAULT_OUT_DIR)
+        # Vectorizer and classifier are fit together, so test text uses train vocabulary
         self.pipeline = make_pipeline(TfidfVectorizer(**tfidf), estimator)
 
     def fit(self, train_df):
@@ -70,7 +73,8 @@ class ClassicalClassifier:
         probs = self.pipeline.predict_proba(test_df["text"].str[: self.max_chars])
         latency = (time.perf_counter() - t0) / len(test_df)
 
-        classes = self.pipeline.classes_
+        classes = self.pipeline.classes_  # column order of ``probs``
+        # One row per document, in the same columns as every other model's CSV
         preds = pd.DataFrame(
             {
                 "idx": test_df.index,
