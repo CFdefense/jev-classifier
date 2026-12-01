@@ -68,11 +68,11 @@ the baseline prediction CSVs (about 50 MB) are committed and can be regenerated 
   - [x] Run JEV on IMDb (full test set, 25,000 reviews).
   - [x] Collect Macro-F1 (`evaluate` in `src/evaluation/classification.py`).
   - [x] Collect API costs in dollars (`api_cost`, final cell of notebook 03).
-- [ ] `04_transformer_experiments.ipynb`
+- [x] `04_transformer_experiments.ipynb`
   - [x] Implement DistilBERT fine-tuning (`DistilBertClassifier`).
-  - [ ] Fine-tune DistilBERT across all four datasets (run notebook 04; AG News alone is
+  - [x] Fine-tune DistilBERT across all four datasets (run notebook 04; AG News alone is
     120,000 training documents, so this needs a GPU or several hours).
-  - [ ] Collect predictions and metrics (notebook 04's last cell builds the table).
+  - [x] Collect predictions and metrics (notebook 04's last cell builds the table).
 
 ### December 6–7: SetFit and Initial Results
 - [ ] `04_transformer_experiments.ipynb`
