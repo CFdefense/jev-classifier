@@ -22,7 +22,8 @@ from pathlib import Path
 import pandas as pd
 from datasets import load_dataset
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from src.utils.results import REPO_ROOT
+
 RAW_DIR = REPO_ROOT / "data" / "raw"
 
 COLUMNS = ["text", "label"]
@@ -105,6 +106,16 @@ class Newsgroups20(Dataset):
 
         return pd.DataFrame(datalist, columns=[*COLUMNS, "split"])
 
+    def clean(self, df):
+        """Drop each post's header block (everything before the first blank line).
+
+        The headers (From, Organization, Lines, ...) identify the poster and
+        group, so models could score well from them instead of the content.
+        """
+        df = super().clean(df)
+        df["text"] = df["text"].str.split("\n\n", n=1).str[-1]
+        return df
+
 
 class HuggingFaceDataset(Dataset):
     """A Hugging Face dataset with ``train``/``test`` splits and a ClassLabel."""
@@ -151,7 +162,19 @@ class Banking77(HuggingFaceDataset):
     hf_ids = ("PolyAI/banking77", "legacy-datasets/banking77")
 
 
-DATASETS = {cls.name: cls for cls in (Newsgroups20, AGNews, Banking77)}
+class IMDb(HuggingFaceDataset):
+    name = "imdb"
+    hf_ids = ("stanfordnlp/imdb", "imdb")
+    LABEL_NAMES = {"neg": "negative", "pos": "positive"}
+
+    def clean(self, df):
+        """Spell out the label names (Jev reads them as the class criteria)."""
+        df = super().clean(df)
+        df["label"] = [self.LABEL_NAMES[label] for label in df["label"]]
+        return df
+
+
+DATASETS = {cls.name: cls for cls in (Newsgroups20, AGNews, Banking77, IMDb)}
 
 
 def load_all(raw_dir=RAW_DIR):

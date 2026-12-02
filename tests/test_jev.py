@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from src.models.jev import JevClient, load_predictions, quick_summary
+from src.models.jev import JevClient, quick_summary
+from src.utils.results import load_predictions
 
 
 class FakeSDK:
@@ -88,7 +89,8 @@ def test_run_writes_csv_and_resumes_retrying_errors(tmp_path):
 
     ok = load_predictions(tmp_path / "jev_toy.csv")
     assert len(ok) == 2
-    assert quick_summary(ok.iloc[:1])["accuracy"] == 1.0
+    summary = quick_summary(ok.iloc[:1])
+    assert summary["accuracy"] == 1.0 and summary["macro_f1"] == 1.0
 
 
 def test_run_keys_rows_by_dataframe_index_and_names_sampled_file(tmp_path):
