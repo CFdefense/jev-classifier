@@ -72,6 +72,10 @@ Added on branch `calibration-abstention`:
   classification head, since the fine-tuned weights were not saved; speed does not depend on
   the weights. Outputs: `results/metrics/inference.csv`, `results/metrics/machine.json`,
   `results/figures/latency.png`.
+  Measured on Apple Silicon (`machine.json`), P95 per document: TF-IDF 0.4 to 11 ms,
+  DistilBERT 11 to 37 ms (MPS barely beats CPU one document at a time; it about doubles
+  batch throughput), Jev 118 to 153 ms. Throughput: TF-IDF 2,800 to 111,000 documents per
+  second, DistilBERT 36 to 378, Jev about 11 sequentially.
 - Shared plotting in `src/utils/plotting.py`: every model keeps one color and marker in
   every figure.
 - Tests: `tests/test_calibration.py`, `tests/test_abstention.py`, `tests/test_performance.py`.
