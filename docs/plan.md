@@ -1,6 +1,6 @@
 # JEV Classifier Benchmark: December 1–14
 
-## Current Status (as of Nov 30)
+## Current Status (as of Dec 2)
 
 Done and merged to `main` (PRs #1, #2):
 - Project skeleton, configs, and notebook stubs.
@@ -31,14 +31,53 @@ Added on branch `baselines-and-evaluation`:
   four full Jev runs: $0.27 (20 Newsgroups), $0.11 (AG News), $0.13 (Banking77), $0.62 (IMDb),
   about $1.14 in total, or $0.015 to $0.043 per 1,000 predictions.
 - `DistilBertClassifier` (`src/models/distilbert.py`, settings in `configs/models.yaml`) and
-  notebook 04 are written and tested on a tiny local model and a 480-review IMDb sample.
-  The full fine-tuning runs on all four datasets have not been done yet (see below).
+  notebook 04, fine-tuned on all four datasets (`results/predictions/distilbert_*.csv`).
 - Setup instructions: `docs/development.md`.
 
-Not started: SetFit, calibration, inference benchmarks, abstention. `src/evaluation`
-calibration/performance/abstention, `src/models/setfit.py` and `src/utils/plotting.py` are
-still stubs. Baseline `latency_s` is batch time per document, not
-per-request latency, so notebook 07 needs its own timing for a fair comparison.
+Added on branch `calibration-abstention`:
+- Calibration (`src/evaluation/calibration.py`, notebook 06): `ece` (15 equal-width bins),
+  multiclass `brier`, `reliability_table`, `calibration_summary`. Figure:
+  `results/figures/reliability_diagrams.png` (bins with fewer than 20 documents are hidden in
+  the plot but still count toward ECE). ECE / Brier:
+
+  | Dataset | LogReg | LinearSVC | Naive Bayes | DistilBERT | Jev |
+  |---|---|---|---|---|---|
+  | 20 Newsgroups | 0.200 / 0.344 | 0.112 / 0.278 | 0.070 / 0.305 | 0.066 / 0.306 | 0.057 / 0.297 |
+  | AG News | 0.014 / 0.125 | 0.045 / 0.124 | 0.043 / 0.157 | 0.031 / 0.085 | 0.059 / 0.202 |
+  | Banking77 | 0.149 / 0.199 | 0.127 / 0.181 | 0.127 / 0.236 | 0.098 / 0.166 | 0.077 / 0.311 |
+  | IMDb | 0.023 / 0.144 | 0.029 / 0.145 | 0.048 / 0.192 | 0.056 / 0.143 | 0.013 / 0.069 |
+
+  Jev is the only model that is overconfident on every dataset (mean confidence 1 to 8 points
+  above accuracy). The TF-IDF baselines are mostly underconfident, most of all LogReg on
+  20 Newsgroups (mean confidence 0.61, accuracy 0.81).
+- Abstention (`src/evaluation/abstention.py`, notebook 08): `coverage_curve`,
+  `coverage_at_accuracy`, `aurc`. Figure: `results/figures/coverage_curves.png`.
+  Coverage at 95% accuracy:
+
+  | Dataset | LogReg | LinearSVC | Naive Bayes | DistilBERT | Jev |
+  |---|---|---|---|---|---|
+  | 20 Newsgroups | 0.533 | 0.637 | 0.534 | 0.577 | 0.575 |
+  | AG News | 0.916 | 0.925 | 0.849 | 0.996 | 0.667 |
+  | Banking77 | 0.852 | 0.869 | 0.769 | 0.875 | 0.556 |
+  | IMDb | 0.850 | 0.852 | 0.703 | 0.894 | 1.000 |
+
+  Jev returns probabilities rounded to two decimals, so many documents tie and its curves
+  start near 30% coverage instead of near 0. Thresholds are chosen on the test set, which is
+  optimistic; a deployed threshold should be picked on a validation split.
+- Inference benchmarks (`src/evaluation/performance.py`, notebook 07): local models are timed
+  one document per call (`time_single`, 500 test documents per dataset after 10 warm-up
+  calls), plus batch throughput (`time_batch`). Jev's latency comes from its recorded runs
+  (network round trip included): P50 73 to 88 ms, P95 118 to 153 ms, about 11 documents per
+  second sequentially. DistilBERT is timed with the pretrained encoder and a fresh
+  classification head, since the fine-tuned weights were not saved; speed does not depend on
+  the weights. Outputs: `results/metrics/inference.csv`, `results/metrics/machine.json`,
+  `results/figures/latency.png`.
+- Shared plotting in `src/utils/plotting.py`: every model keeps one color and marker in
+  every figure.
+- Tests: `tests/test_calibration.py`, `tests/test_abstention.py`, `tests/test_performance.py`.
+
+Not started: SetFit (`src/models/setfit.py`, notebook 05) and the final comparison
+(notebook 09).
 
 20 Newsgroups posts have their email headers removed for every model (`Newsgroups20.clean`),
 so no model can score from poster or organisation metadata.
@@ -85,29 +124,29 @@ the baseline prediction CSVs (about 50 MB) are committed and can be regenerated 
 
 ## Week 2: Evaluation and Final Report
 
-### December 8–9: Calibration and Performance
-- [ ] `06_calibration_analysis.ipynb`
-  - Calculate ECE and Brier Score.
-  - Generate calibration diagrams.
-  - Compare model confidence.
-- [ ] `07_inference_benchmarks.ipynb`
-  - Benchmark inference latency.
-  - Measure P95 latency and throughput.
+### December 8–9: Calibration and Performance (done early)
+- [x] `06_calibration_analysis.ipynb`
+  - [x] Calculate ECE and Brier Score.
+  - [x] Generate calibration diagrams.
+  - [x] Compare model confidence.
+- [x] `07_inference_benchmarks.ipynb`
+  - [x] Benchmark inference latency (one document per call).
+  - [x] Measure P95 latency and throughput.
 
 ### December 10–11: Cost and Training Data Analysis
-- [ ] `07_inference_benchmarks.ipynb`
-  - Calculate cost per 1,000 predictions.
-  - Compare inference costs across models.
+- [x] `07_inference_benchmarks.ipynb`
+  - [x] Calculate cost per 1,000 predictions.
+  - [x] Compare inference costs across models.
 - [ ] `05_low_data_experiments.ipynb`
   - Analyze training data size experiments.
   - Compare performance at 8, 16, 32, and 100 examples per class.
   - Generate performance graphs.
 
 ### December 12–13: Abstention and Report Draft
-- [ ] `08_abstention_analysis.ipynb`
-  - Implement confidence-based abstention.
-  - Evaluate coverage versus accuracy.
-  - Investigate achieving 90–95% accuracy.
+- [x] `08_abstention_analysis.ipynb` (done early)
+  - [x] Implement confidence-based abstention.
+  - [x] Evaluate coverage versus accuracy.
+  - [x] Investigate achieving 90–95% accuracy.
 - [ ] `09_final_comparison.ipynb`
   - Consolidate results and comparison tables.
   - Generate final visualizations.

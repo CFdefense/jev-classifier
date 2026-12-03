@@ -6,6 +6,7 @@ categorical palette; markers give a second, non-color cue for each model.
 """
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 # Fixed per model (never by rank), so colors never change between figures
 MODEL_STYLES = {
@@ -122,3 +123,40 @@ def shared_legend(fig, axes):
         bbox_to_anchor=(0.5, -0.02),
     )
     fig.tight_layout(rect=(0, 0.06, 1, 1))
+
+
+def latency_plot(ax, table, title=""):
+    """P50 and P95 latency per model on a log scale, one row per model.
+
+    table: rows with ``label``, ``model``, ``p50_ms`` and ``p95_ms``. The filled
+    marker is P50, the hollow one P95; the line between them shows the spread.
+    """
+    table = table.sort_values("p50_ms").reset_index(drop=True)
+    for y, row in table.iterrows():
+        s = style(row["model"])
+        ax.plot([row["p50_ms"], row["p95_ms"]], [y, y], color=s["color"], linewidth=2)
+        ax.plot(row["p50_ms"], y, color=s["color"], marker=s["marker"], markersize=8)
+        ax.plot(
+            row["p95_ms"],
+            y,
+            color=s["color"],
+            marker=s["marker"],
+            markersize=8,
+            markerfacecolor="white",
+        )
+    ax.set_yticks(range(len(table)), table["label"])
+    ax.set_xscale("log")
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))  # 0.1, 1, 10
+    _tidy(ax, title, "Latency per document (ms, log scale)", "")
+    ax.grid(False, axis="y")
+    # Key for the two marker styles, using a neutral color
+    ax.plot([], [], color="#5a5a5a", marker="o", linestyle="none", label="P50")
+    ax.plot(
+        [],
+        [],
+        color="#5a5a5a",
+        marker="o",
+        markerfacecolor="white",
+        linestyle="none",
+        label="P95",
+    )
