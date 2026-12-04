@@ -9,6 +9,7 @@ import json
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import torch
 import yaml
@@ -51,6 +52,26 @@ class DistilBertClassifier:
         self.classes = None  # sorted label names, set by fit()
         self.model = None  # created in fit() because it needs the number of classes
 
+    @classmethod
+    def untrained(cls, labels, config_file=None, device=None):
+        """Pretrained encoder plus a fresh classification head, without fine-tuning.
+
+        For timing inference (notebook 07): speed depends on the architecture,
+        ``max_length`` and device, not on the learned weights, so this runs the
+        same computation as a fine-tuned model. Its predictions are meaningless.
+        """
+        clf = cls(config_file=config_file, device=device)
+        clf._build_model(sorted(labels))
+        return clf
+
+    def _build_model(self, classes):
+        """Create the pretrained encoder and a new head for ``classes``."""
+        torch.manual_seed(self.params["seed"])  # seeds the new head's weights
+        self.classes = list(classes)
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            self.params["model_name"], num_labels=len(self.classes)
+        ).to(self.device)
+
     def encode(self, texts):
         """Tokenize a list of texts into a batch of tensors on the device."""
         batch = self.tokenizer(
@@ -65,17 +86,13 @@ class DistilBertClassifier:
     def fit(self, train_df):
         """Fine-tune on a DataFrame with ``text`` and ``label`` columns."""
         p = self.params
-        torch.manual_seed(p["seed"])  # seeds the new classification head's weights
-        # Label names -> integer ids; sorted order is reused to decode predictions
-        self.classes = sorted(train_df["label"].unique())
+        # Pretrained encoder plus a freshly initialised classification head;
+        # sorted label order is reused to decode predictions
+        self._build_model(sorted(train_df["label"].unique()))
+        # Label names -> integer ids
         label_ids = train_df["label"].map({c: i for i, c in enumerate(self.classes)})
         texts = train_df["text"].tolist()
         targets = torch.tensor(label_ids.to_numpy())
-
-        # Pretrained encoder plus a freshly initialised classification head
-        self.model = AutoModelForSequenceClassification.from_pretrained(
-            p["model_name"], num_labels=len(self.classes)
-        ).to(self.device)
         steps_per_epoch = -(-len(texts) // p["batch_size"])  # ceiling division
         total_steps = steps_per_epoch * p["epochs"]
         optimizer = torch.optim.AdamW(
@@ -123,6 +140,22 @@ class DistilBertClassifier:
             print(f"epoch {epoch + 1}/{p['epochs']}: loss {mean_loss:.4f}")
         return self
 
+    def predict_proba(self, texts) -> np.ndarray:
+        """Class probabilities for a list of texts, in ``eval_batch_size`` batches.
+
+        Columns follow ``self.classes``. Moving results to the CPU waits for the
+        GPU (CUDA/MPS run asynchronously), so timing this call times the work.
+        """
+        size = self.params["eval_batch_size"]
+        self.model.eval()  # turn off dropout
+        chunks = []
+        with torch.no_grad():  # no gradients needed for inference
+            for start in range(0, len(texts), size):
+                logits = self.model(**self.encode(texts[start : start + size])).logits
+                # Softmax turns logits into per-class probabilities
+                chunks.append(torch.softmax(logits, dim=-1).cpu())
+        return torch.cat(chunks).numpy()
+
     def run(self, name, test_df):
         """Predict a test set and write ``distilbert_<name>.csv``; returns it.
 
@@ -130,16 +163,8 @@ class DistilBertClassifier:
         documents (the same for every row), not a per-request latency.
         """
         texts = test_df["text"].tolist()
-        size = self.params["eval_batch_size"]
-        self.model.eval()  # turn off dropout
         t0 = time.perf_counter()
-        chunks = []
-        with torch.no_grad():  # no gradients needed for inference
-            for start in range(0, len(texts), size):
-                logits = self.model(**self.encode(texts[start : start + size])).logits
-                # Softmax turns logits into per-class probabilities
-                chunks.append(torch.softmax(logits, dim=-1).cpu())
-        probs = torch.cat(chunks).numpy()
+        probs = self.predict_proba(texts)
         latency = (time.perf_counter() - t0) / len(texts)
 
         classes = self.classes

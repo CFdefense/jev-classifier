@@ -31,6 +31,7 @@ select = [
     "I",    # Import sorting
     "UP",   # Pyupgrade
     "B",    # Bugbear
+    "PLC0415",  # Imports at the top of the file, not inside functions
 ]
 
 [tool.ruff.lint.per-file-ignores]

@@ -69,7 +69,7 @@ Added on branch `calibration-abstention`:
   calls), plus batch throughput (`time_batch`). Jev's latency comes from its recorded runs
   (network round trip included): P50 73 to 88 ms, P95 118 to 153 ms, about 11 documents per
   second sequentially. DistilBERT is timed with the pretrained encoder and a fresh
-  classification head, since the fine-tuned weights were not saved; speed does not depend on
+  classification head (`DistilBertClassifier.untrained`), since the fine-tuned weights were not saved; speed does not depend on
   the weights. Outputs: `results/metrics/inference.csv`, `results/metrics/machine.json`,
   `results/figures/latency.png`.
   Measured on Apple Silicon (`machine.json`), P95 per document: TF-IDF 0.4 to 11 ms,

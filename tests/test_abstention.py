@@ -33,12 +33,13 @@ def test_tied_confidences_are_one_cut_point():
 def test_coverage_at_accuracy_picks_largest_coverage():
     preds = make_preds([(0.9, True), (0.8, True), (0.7, False), (0.6, True)])
     result = coverage_at_accuracy(preds, target=0.95)
-    assert result["coverage"] == 0.5 and result["threshold"] == 0.8
+    assert result.coverage == 0.5 and result.threshold == 0.8
 
 
 def test_coverage_at_accuracy_when_target_unreachable():
     preds = make_preds([(0.9, False), (0.8, False)])
-    assert coverage_at_accuracy(preds, target=0.9)["coverage"] == 0.0
+    result = coverage_at_accuracy(preds, target=0.9)
+    assert result.coverage == 0.0 and result.threshold is None
 
 
 def test_aurc_is_zero_when_mistakes_have_lowest_confidence():

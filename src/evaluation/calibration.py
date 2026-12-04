@@ -6,11 +6,22 @@ full distribution in ``probs_json``. Failed rows are excluded, as in ``evaluate`
 """
 
 import json
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 DEFAULT_N_BINS = 15  # the common choice in the calibration literature (Guo et al. 2017)
+
+
+@dataclass(frozen=True)
+class CalibrationSummary:
+    """How well a model's confidence matches its accuracy."""
+
+    accuracy: float
+    mean_confidence: float
+    ece: float
+    brier: float
 
 
 def successful(preds):
@@ -80,12 +91,12 @@ def brier(preds):
     return float(np.mean(scores))
 
 
-def calibration_summary(preds, n_bins=DEFAULT_N_BINS):
-    """ECE, Brier, mean confidence and accuracy in one dict."""
+def calibration_summary(preds, n_bins=DEFAULT_N_BINS) -> CalibrationSummary:
+    """Accuracy, mean confidence, ECE and Brier for a predictions DataFrame."""
     ok = successful(preds)
-    return {
-        "accuracy": float((ok["true"] == ok["pred"]).mean()),
-        "mean_confidence": float(ok["max_prob"].astype(float).mean()),
-        "ece": ece(preds, n_bins),
-        "brier": brier(preds),
-    }
+    return CalibrationSummary(
+        accuracy=float((ok["true"] == ok["pred"]).mean()),
+        mean_confidence=float(ok["max_prob"].astype(float).mean()),
+        ece=ece(preds, n_bins),
+        brier=brier(preds),
+    )

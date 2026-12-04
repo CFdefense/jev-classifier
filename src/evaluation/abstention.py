@@ -5,10 +5,25 @@ threshold raises coverage (the share of documents answered) and usually lowers
 accuracy on the answered ones. Failed rows are excluded, as in ``evaluate``.
 """
 
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 
 from src.evaluation.calibration import successful
+
+
+@dataclass(frozen=True)
+class CoverageResult:
+    """The most documents a model can answer while keeping a target accuracy.
+
+    ``threshold`` and ``selective_accuracy`` are None when no threshold
+    reaches the target (``coverage`` is then 0.0).
+    """
+
+    coverage: float
+    threshold: float | None
+    selective_accuracy: float | None
 
 
 def coverage_curve(preds):
@@ -38,22 +53,18 @@ def coverage_curve(preds):
     ).reset_index(drop=True)
 
 
-def coverage_at_accuracy(preds, target):
-    """Largest coverage whose selective accuracy is at least ``target``.
-
-    Returns a dict with ``coverage``, ``threshold`` and ``selective_accuracy``;
-    coverage is 0.0 (threshold None) if no threshold reaches the target.
-    """
+def coverage_at_accuracy(preds, target) -> CoverageResult:
+    """Largest coverage whose selective accuracy is at least ``target``."""
     curve = coverage_curve(preds)
     reached = curve[curve["selective_accuracy"] >= target]
     if reached.empty:
-        return {"coverage": 0.0, "threshold": None, "selective_accuracy": None}
+        return CoverageResult(coverage=0.0, threshold=None, selective_accuracy=None)
     best = reached.loc[reached["coverage"].idxmax()]
-    return {
-        "coverage": float(best["coverage"]),
-        "threshold": float(best["threshold"]),
-        "selective_accuracy": float(best["selective_accuracy"]),
-    }
+    return CoverageResult(
+        coverage=float(best["coverage"]),
+        threshold=float(best["threshold"]),
+        selective_accuracy=float(best["selective_accuracy"]),
+    )
 
 
 def aurc(preds):

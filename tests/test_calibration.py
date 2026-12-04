@@ -59,7 +59,7 @@ def test_failed_rows_are_excluded():
     preds = make_preds([("a", "a", {"a": 1.0, "b": 0.0})] * 2)
     preds.loc[1, "pred"] = float("nan")
     summary = calibration_summary(preds)
-    assert summary["accuracy"] == 1.0 and summary["ece"] == pytest.approx(0.0)
+    assert summary.accuracy == 1.0 and summary.ece == pytest.approx(0.0)
 
 
 def test_raises_when_nothing_succeeded():
