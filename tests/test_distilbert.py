@@ -88,3 +88,20 @@ def test_fit_learns_a_separable_toy_problem(config_file, tmp_path):
     model = DistilBertClassifier(config_file, out_dir=tmp_path, device="cpu")
     preds = model.fit(TRAIN).run("toy", TEST)
     assert evaluate(preds)["accuracy"] == 1.0
+
+
+def test_untrained_builds_a_head_for_the_labels(config_file):
+    # The tiny fixture model is saved with a 2-class head, so use 2 labels
+    model = DistilBertClassifier.untrained(["pos", "neg"], config_file, "cpu")
+    assert model.classes == ["neg", "pos"]  # sorted, like fit()
+    probs = model.predict_proba(["good great", "bad", "fine", "poor", "awful"])
+    assert probs.shape == (5, 2)  # more texts than eval_batch_size (4)
+    assert probs.sum(axis=1) == pytest.approx([1.0] * 5, abs=1e-5)
+
+
+def test_predict_proba_matches_run(config_file, tmp_path):
+    model = DistilBertClassifier(config_file, out_dir=tmp_path, device="cpu")
+    model.fit(TRAIN)
+    probs = model.predict_proba(TEST["text"].tolist())
+    preds = model.run("toy", TEST)
+    assert preds["max_prob"].to_numpy() == pytest.approx(probs.max(axis=1))

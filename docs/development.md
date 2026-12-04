@@ -50,6 +50,13 @@ Run them from the `notebooks/` folder, in order. Datasets are downloaded to `dat
 | `02_baseline_experiments.ipynb` | Nothing else; trains the TF-IDF baselines (about 4 minutes) |
 | `03_jev_experiments.ipynb` | `TYPESAFE_API_KEY`; runs every Jev classification |
 | `04_transformer_experiments.ipynb` | `torch` and `transformers`; fine-tunes DistilBERT. Uses CUDA or Apple MPS if available. AG News alone has 120,000 training documents, so on a CPU this takes many hours |
+| `06_calibration_analysis.ipynb` | Only the predictions files from 02-04; ECE, Brier and reliability diagrams (seconds) |
+| `07_inference_benchmarks.ipynb` | `torch` and `transformers`; refits the TF-IDF baselines and times every local model (10-15 minutes). No API calls: Jev's latency comes from its recorded runs |
+| `08_abstention_analysis.ipynb` | Only the predictions files from 02-04; coverage vs. accuracy curves (seconds) |
+
+Notebook 07's timings depend on the machine. Run every local model on the same machine, plugged in and with nothing else heavy running; the notebook saves the machine's specs to `results/metrics/machine.json` so the report can state them.
+
+Figures for the slides and report are saved to `results/figures/`.
 
 Notebook 03 is resumable: documents already in `results/predictions/jev_<dataset>.csv` are skipped, so you can stop it and run it again without paying twice. The full IMDb run is 25,000 documents and takes about 40 minutes from scratch.
 
