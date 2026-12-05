@@ -80,8 +80,26 @@ Added on branch `calibration-abstention`:
   every figure.
 - Tests: `tests/test_calibration.py`, `tests/test_abstention.py`, `tests/test_performance.py`.
 
-Not started: SetFit (`src/models/setfit.py`, notebook 05) and the final comparison
-(notebook 09).
+Added on branch `setfit-and-final-comparison` (code written, SetFit/DistilBERT low-data runs and the notebook executions pending):
+- `sample_few_shot` (`src/data/few_shot.py`): seeded per-class sample, so every trained model
+  sees the same few-shot training set for a given dataset, k and seed.
+- `SetFitClassifier` (`src/models/setfit.py`, `paraphrase-mpnet-base-v2`, contrastive pair cap
+  20,000 per run, settings in `configs/models.yaml`). Same `fit` / `predict_proba` / `run`
+  interface and predictions CSV format as `DistilBertClassifier`.
+- Low-data runner (`src/experiments/low_data.py`): resumable cells with a `.meta.json`
+  completion marker, `build_summary` (one row per completed run) and
+  `crossover_table`. The summary goes to `results/metrics/low_data.csv`. The grid is
+  5 models x 4 datasets x 4 shot counts x 3 seeds (240 runs), with predictions in
+  `results/predictions/lowdata/` (gitignored).
+- `low_data_panel` in `src/utils/plotting.py`: learning curves per dataset.
+- `build_comparison` in `src/evaluation/comparison.py`: final comparison table, with `n_seeds`.
+- Notebooks 04 (SetFit demo), 05 (low-data grid, curves, crossover) and 09 (final comparison)
+  are written but not yet executed.
+- The TF-IDF low-data runs (144 cells) are done locally. The SetFit and DistilBERT low-data
+  runs (96 cells) are pending.
+
+Not started: running the SetFit and DistilBERT low-data grid, executing notebooks 04, 05 and
+09, and then drafting the report.
 
 20 Newsgroups posts have their email headers removed for every model (`Newsgroups20.clean`),
 so no model can score from poster or organisation metadata.

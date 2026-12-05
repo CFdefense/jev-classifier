@@ -15,6 +15,7 @@ MODEL_STYLES = {
     "linearsvc": {"color": "#00b894", "marker": "^", "label": "TF-IDF + LinearSVC"},
     "naive_bayes": {"color": "#f2a600", "marker": "D", "label": "TF-IDF + Naive Bayes"},
     "distilbert": {"color": "#ee7fac", "marker": "v", "label": "DistilBERT"},
+    "setfit": {"color": "#7c5cd8", "marker": "P", "label": "SetFit"},
 }
 OTHER_STYLE = {"color": "#8a8a8a", "marker": "x"}
 
@@ -160,3 +161,40 @@ def latency_plot(ax, table, title=""):
         linestyle="none",
         label="P95",
     )
+
+
+def low_data_panel(ax, summary, dataset, jev_f1=None, full_data_f1=None, title=""):
+    """Macro-F1 against training examples per class for one dataset.
+
+    summary: rows with ``model, dataset, k, seed, macro_f1`` (see
+    ``src.experiments.low_data.build_summary``). Lines are the mean over seeds
+    with a min-max band. ``jev_f1`` draws Jev's zero-shot score as a horizontal
+    line; ``full_data_f1`` ({model: score}) draws each model's full-data score
+    as a dashed line in the model's color.
+    """
+    data = summary[summary["dataset"] == dataset]
+    for model, group in data.groupby("model"):
+        s = style(model)
+        stats = group.groupby("k")["macro_f1"].agg(["mean", "min", "max"])
+        ax.fill_between(
+            stats.index, stats["min"], stats["max"], color=s["color"], alpha=0.15
+        )
+        ax.plot(
+            stats.index,
+            stats["mean"],
+            color=s["color"],
+            marker=s["marker"],
+            label=s["label"],
+        )
+        if full_data_f1 and model in full_data_f1:
+            ax.axhline(
+                full_data_f1[model], color=s["color"], linestyle="--", linewidth=1
+            )
+    if jev_f1 is not None:
+        s = style("jev")
+        ax.axhline(jev_f1, color=s["color"], linewidth=2, label=s["label"])
+    shots = sorted(data["k"].unique())
+    ax.set_xscale("log")
+    ax.set_xticks(shots, [str(k) for k in shots])
+    ax.minorticks_off()
+    _tidy(ax, title, "Training examples per class", "Macro-F1")
