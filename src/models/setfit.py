@@ -104,6 +104,7 @@ class SetFitClassifier:
                 len(train_df), iterations, p["batch_size"], p["epochs"]
             ),
             seed=p["seed"],
+            use_amp=self.device.type == "cuda",
             report_to="none",
             show_progress_bar=False,
             save_strategy="no",
