@@ -91,6 +91,8 @@ class SetFitClassifier:
             }
         )
         self.model = SetFitModel.from_pretrained(p["model_name"]).to(self.device)
+        if "max_length" in p:
+            self.model.model_body.max_seq_length = p["max_length"]
         iterations = effective_iterations(
             len(train_df), p["num_iterations"], p["max_pairs"]
         )
@@ -104,6 +106,7 @@ class SetFitClassifier:
                 len(train_df), iterations, p["batch_size"], p["epochs"]
             ),
             seed=p["seed"],
+            max_length=p.get("max_length"),
             use_amp=self.device.type == "cuda",
             report_to="none",
             show_progress_bar=False,

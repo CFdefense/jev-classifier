@@ -47,6 +47,7 @@ distilbert:
 # exceeds max_pairs (see src.models.setfit.effective_iterations).
 setfit:
   model_name: sentence-transformers/paraphrase-mpnet-base-v2
+  max_length: 256
   batch_size: 16
   eval_batch_size: 64
   epochs: 1
