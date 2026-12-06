@@ -1,6 +1,6 @@
 # JEV Classifier Benchmark: December 1–14
 
-## Current Status (as of Dec 2)
+## Current Status (as of Dec 6)
 
 Done and merged to `main` (PRs #1, #2):
 - Project skeleton, configs, and notebook stubs.
@@ -80,26 +80,39 @@ Added on branch `calibration-abstention`:
   every figure.
 - Tests: `tests/test_calibration.py`, `tests/test_abstention.py`, `tests/test_performance.py`.
 
-Added on branch `setfit-and-final-comparison` (code written, SetFit/DistilBERT low-data runs and the notebook executions pending):
+Added on branch `setfit-and-final-comparison`:
 - `sample_few_shot` (`src/data/few_shot.py`): seeded per-class sample, so every trained model
   sees the same few-shot training set for a given dataset, k and seed.
-- `SetFitClassifier` (`src/models/setfit.py`, `paraphrase-mpnet-base-v2`, contrastive pair cap
-  20,000 per run, settings in `configs/models.yaml`). Same `fit` / `predict_proba` / `run`
-  interface and predictions CSV format as `DistilBertClassifier`.
+- `SetFitClassifier` (`src/models/setfit.py`, `paraphrase-mpnet-base-v2`, `max_length: 256`,
+  contrastive pair cap 20,000 per run, `use_amp=True` on CUDA, settings in
+  `configs/models.yaml`). Same `fit` / `predict_proba` / `run` interface and predictions CSV
+  format as `DistilBertClassifier`.
 - Low-data runner (`src/experiments/low_data.py`): resumable cells with a `.meta.json`
   completion marker, `build_summary` (one row per completed run) and
-  `crossover_table`. The summary goes to `results/metrics/low_data.csv`. The grid is
-  5 models x 4 datasets x 4 shot counts x 3 seeds (240 runs), with predictions in
-  `results/predictions/lowdata/` (gitignored).
+  `crossover_table`. The summary goes to `results/metrics/low_data.csv` (204 runs).
+  Predictions live in `results/predictions/lowdata/` (gitignored).
 - `low_data_panel` in `src/utils/plotting.py`: learning curves per dataset.
 - `build_comparison` in `src/evaluation/comparison.py`: final comparison table, with `n_seeds`.
-- Notebooks 04 (SetFit demo), 05 (low-data grid, curves, crossover) and 09 (final comparison)
-  are written but not yet executed.
-- The TF-IDF low-data runs (144 cells) are done locally. The SetFit and DistilBERT low-data
-  runs (96 cells) are pending.
+- Notebook 05 (`05_low_data_experiments.ipynb`) executed on Colab T4 + locally:
+  - 48/48 runs each (4 datasets × 4 shots × 3 seeds) for `logreg`, `linearsvc`, `naive_bayes`,
+    and `distilbert`.
+  - 12 runs (4 datasets × `k=8, 16, 32` × `seed=0`) for `setfit` (scoped to fit free Colab
+    sessions; `k=100` and seeds 1–2 omitted).
+  - Figure: `results/figures/low_data_curves.png`.
+  - Crossover (smallest `k` where mean Macro-F1 > Jev):
+    - `20newsgroups`: `never` for all models (through `k=100`, SetFit through `k=32`).
+    - `ag_news`: `distilbert` at `k=100`; others `never`.
+    - `banking77`: `setfit` at `k=8`, TF-IDF (`logreg`/`linearsvc`/`naive_bayes`) at `k=32`,
+      `distilbert` at `k=100`.
+    - `imdb`: `never` for all models.
+- Notebook 09 (`09_final_comparison.ipynb`) executed (`shots=32`, `n_seeds=1` for SetFit):
+  outputs `results/metrics/final_comparison.csv`, `results/figures/final_f1_heatmap.png`,
+  `results/figures/final_f1_vs_cost.png`, and `results/figures/final_f1_vs_latency.png`.
+  SetFit 32-shot (`seed=0`) Macro-F1: `0.684` (20 Newsgroups), `0.865` (AG News), `0.862`
+  (Banking77), `0.882` (IMDb).
 
-Not started: running the SetFit and DistilBERT low-data grid, executing notebooks 04, 05 and
-09, and then drafting the report.
+Remaining: drafting and reviewing the final report (and optionally running SetFit `k=100` /
+seeds 1–2 if needed).
 
 20 Newsgroups posts have their email headers removed for every model (`Newsgroups20.clean`),
 so no model can score from poster or organisation metadata.
@@ -135,14 +148,14 @@ the baseline prediction CSVs (about 50 MB) are committed and can be regenerated 
     120,000 training documents, so this needs a GPU or several hours).
   - [x] Collect predictions and metrics (notebook 04's last cell builds the table).
 
-### December 6–7: SetFit and Initial Results
-- [ ] `04_transformer_experiments.ipynb`
-  - Implement SetFit.
-  - Run experiments with 8, 16, 32, and 100 examples per class.
-- [ ] Review initial results.
-  - Consolidate model results.
-  - Verify experimental consistency.
-  - Identify missing experiments.
+### December 6–7: SetFit and Initial Results (DONE)
+- [x] `04_transformer_experiments.ipynb` & `src/models/setfit.py`
+  - [x] Implement SetFit (`SetFitClassifier`).
+  - [x] Run experiments (`8, 16, 32, 100` examples per class across 3 seeds for TF-IDF + DistilBERT; `8, 16, 32` seed 0 for SetFit).
+- [x] Review initial results.
+  - [x] Consolidate model results (`results/metrics/low_data.csv`).
+  - [x] Verify experimental consistency.
+  - [x] Identify missing experiments (SetFit `k=100` and seeds 1–2 noted as scoped out for Colab session budget).
 
 ## Week 2: Evaluation and Final Report
 
@@ -159,19 +172,19 @@ the baseline prediction CSVs (about 50 MB) are committed and can be regenerated 
 - [x] `07_inference_benchmarks.ipynb`
   - [x] Calculate cost per 1,000 predictions.
   - [x] Compare inference costs across models.
-- [ ] `05_low_data_experiments.ipynb`
-  - Analyze training data size experiments.
-  - Compare performance at 8, 16, 32, and 100 examples per class.
-  - Generate performance graphs.
+- [x] `05_low_data_experiments.ipynb`
+  - [x] Analyze training data size experiments.
+  - [x] Compare performance at 8, 16, 32, and 100 examples per class.
+  - [x] Generate performance graphs (`results/figures/low_data_curves.png`).
 
 ### December 12–13: Abstention and Report Draft
 - [x] `08_abstention_analysis.ipynb` (done early)
   - [x] Implement confidence-based abstention.
   - [x] Evaluate coverage versus accuracy.
   - [x] Investigate achieving 90–95% accuracy.
-- [ ] `09_final_comparison.ipynb`
-  - Consolidate results and comparison tables.
-  - Generate final visualizations.
+- [x] `09_final_comparison.ipynb`
+  - [x] Consolidate results and comparison tables (`results/metrics/final_comparison.csv`).
+  - [x] Generate final visualizations (`results/figures/final_*.png`).
 - [ ] Draft final report.
 
 ### December 14: Final Review
