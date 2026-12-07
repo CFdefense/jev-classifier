@@ -39,3 +39,24 @@ distilbert:
   warmup_ratio: 0.1
   weight_decay: 0.01
   seed: 0
+
+# SetFit: contrastive fine-tuning of a sentence encoder, then a logistic
+# regression head. Values are fixed a priori, not tuned on the test splits.
+# Contrastive training makes about 2 * N * num_iterations sentence pairs for
+# N training documents; the effective iterations are capped so a run never
+# exceeds max_pairs (see src.models.setfit.effective_iterations).
+setfit:
+  model_name: sentence-transformers/paraphrase-mpnet-base-v2
+  max_length: 256
+  batch_size: 16
+  eval_batch_size: 64
+  epochs: 1
+  learning_rate: 2.0e-5
+  num_iterations: 20
+  max_pairs: 20000
+  seed: 0
+
+# Low-data experiment grid: training examples per class and sampling seeds
+low_data:
+  shots: [8, 16, 32, 100]
+  seeds: [0, 1, 2]
