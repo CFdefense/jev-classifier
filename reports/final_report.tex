@@ -1,0 +1,133 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage[scaled=0.86]{inconsolata}
+\usepackage[letterpaper,top=0.8in,bottom=0.85in,left=0.7in,right=0.7in,columnsep=0.25in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{ragged2e}
+\usepackage[round]{natbib}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{flushend}
+
+\frenchspacing
+\captionsetup{font=small,labelfont=bf,justification=RaggedRight,singlelinecheck=false}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\RaggedRight
+\setlength{\RaggedRightParindent}{0pt}
+\setlength{\RaggedRightRightskip}{0pt plus 1.5em}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlength{\parskip}{0.2em}
+
+% Allow figures to be referenced directly from results/figures/ or reports/figures/
+\graphicspath{{../results/figures/}{figures/}}
+
+\title{\textbf{Zero-Shot API Classification Versus Classical, Fine-Tuned, and Few-Shot Local Models:\\Accuracy, Calibration, Abstention, Latency, and Cost}}
+\author{
+  Christian Farrell and Jack Teller\\
+  MSCS\_505N Machine Learning
+}
+\date{December 8, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+[TODO: 150--250 words summarizing the problem, four datasets (20 Newsgroups, AG News, Banking77, IMDb), six model families (TF-IDF + Logistic Regression, LinearSVC, Naive Bayes; DistilBERT; SetFit; and Jev), low-data experiments ($k \in \{8, 16, 32, 100\}$), calibration (ECE, Brier), abstention (AURC, coverage at 95\% accuracy), latency/throughput, API cost, and main takeaways.]
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation and Topic Description}
+[TODO: Introduce the practical decision between zero-shot commercial classification APIs (Jev) and locally trained classifiers across sparse linear baselines, fine-tuned transformers, and contrastive few-shot models.]
+
+\subsection{Research Questions and Scope}
+[TODO: State the core research questions covering accuracy/Macro-F1, data efficiency ($k$-shot crossover), probability calibration, selective abstention, inference latency/throughput, and dollar cost per 1,000 predictions.]
+
+\section{Literature Review and Critique}
+\label{sec:lit_review}
+
+\subsection{Traditional Sparse Linear Text Classifiers}
+[TODO: Review TF-IDF + Logistic Regression, LinearSVC, and Multinomial Naive Bayes \citep{joachims1998text,pedregosa2011scikit}; discuss pros (speed, low cost, strong bag-of-words baselines) and cons (no semantic generalization, vocabulary sensitivity).]
+
+\subsection{Fine-Tuned Pretrained Transformers}
+[TODO: Review BERT and DistilBERT for text classification \citep{devlin2019bert,sanh2019distilbert}; discuss pros (contextual representations, strong accuracy) and cons (GPU training cost, data requirements, latency vs.\ linear models).]
+
+\subsection{Contrastive Few-Shot Classification (SetFit)}
+[TODO: Review SetFit \citep{tunstall2022setfit}; discuss pros (label-efficient contrastive fine-tuning without prompts) and cons (pair-generation scaling, training time as $k$ and class count grow).]
+
+\subsection{Zero-Shot API Classifiers}
+[TODO: Review zero-shot classification paradigms and API-based classifiers (e.g., Jev); discuss pros (zero training data, immediate deployment) and cons (network latency, per-token API cost, opaque/rounded confidence scores).]
+
+\subsection{Calibration, Selective Prediction, and Cost--Latency Tradeoffs}
+[TODO: Review probability calibration (ECE, Brier score) \citep{guo2017calibration} and selective classification / abstention (risk--coverage curves, AURC) \citep{geifman2017selective}; highlight what remains underexplored when comparing zero-shot APIs against local models.]
+
+\subsection{Synthesis: Strengths, Limitations, and Open Gaps}
+[TODO: Concise comparative critique (pros vs.\ cons, benefits, limitations, and what still needs to be evaluated---motivating this benchmark).]
+
+\section{Methodology and Experimental Setup}
+\label{sec:methodology}
+
+\subsection{Datasets and Preprocessing}
+[TODO: Describe 20 Newsgroups \citep{lang1995newsweeder}, AG News \citep{zhang2015agnews}, Banking77 \citep{casanueva2020banking77}, and IMDb \citep{maas2011imdb}; document text truncation (8,000 characters), 20 Newsgroups email header removal, and split sizes.]
+
+\subsection{Models and Configurations}
+[TODO: Describe the six models (TF-IDF + LogReg, LinearSVC, Naive Bayes; DistilBERT; SetFit \texttt{paraphrase-mpnet-base-v2}; and Jev via \texttt{JevClient}) and fixed hyperparameters from \path{configs/models.yaml}.]
+
+\subsection{Low-Data Experimental Protocol}
+[TODO: Describe seeded per-class sampling ($k \in \{8, 16, 32, 100\}$, seeds 0--2), SetFit scope ($k \in \{8, 16, 32\}$, seed 0), and crossover definition.]
+
+\subsection{Evaluation Metrics and Benchmarking Setup}
+[TODO: Define Accuracy, Macro-F1, 15-bin ECE, multiclass Brier score, AURC, coverage at 95\% accuracy, single-document P50/P95 latency, batch throughput, and API cost (\path{configs/pricing.yaml}).]
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Full-Data Classification Performance vs.\ Zero-Shot Jev}
+[TODO: Present accuracy and Macro-F1 table across all four datasets (\path{results/metrics/final_comparison.csv}).]
+
+\subsection{Low-Data Learning Curves and Crossover Analysis}
+[TODO: Present \path{low_data_curves.png} and \path{results/metrics/low_data.csv} crossover results across datasets.]
+
+\subsection{Confidence Calibration}
+[TODO: Present ECE, Brier score, overconfidence/underconfidence patterns, and \path{reliability_diagrams.png}.]
+
+\subsection{Confidence-Based Abstention and Selective Accuracy}
+[TODO: Present coverage at 95\% accuracy, AURC, Jev's 2-decimal rounding effect, and \path{coverage_curves.png}.]
+
+\subsection{Latency, Throughput, and Cost per 1,000 Predictions}
+[TODO: Present \path{results/metrics/inference.csv}, \path{results/metrics/machine.json}, \path{latency.png}, and Jev API cost breakdown.]
+
+\subsection{Multi-Objective Comparison}
+[TODO: Present \path{final_f1_heatmap.png}, \path{final_f1_vs_cost.png}, and \path{final_f1_vs_latency.png}.]
+
+\section{Discussion and Conclusions}
+\label{sec:discussion}
+
+\subsection{Key Findings and Practical Recommendations}
+[TODO: Synthesize when to choose Jev (zero-shot, sentiment/long-text, low volume) vs.\ SetFit (few-shot many-class intents) vs.\ DistilBERT vs.\ TF-IDF baselines.]
+
+\subsection{Methodological Considerations and Limitations}
+[TODO: Discuss full-train baselines vs.\ zero-shot Jev, 123 verbatim IMDb train/test duplicate reviews, optimistic test-set abstention thresholds, SetFit $k=100$/seeds 1--2 scope, and single-machine Apple Silicon timing.]
+
+\subsection{Conclusions and Future Work}
+[TODO: Summarize main conclusions and outline natural extensions (validation-set threshold tuning, larger few-shot budgets, prompt/LLM classifier comparison).]
+
+{\small
+\setlength{\bibsep}{0pt}
+\renewcommand{\bibpreamble}{\vspace{-6pt}}
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}
