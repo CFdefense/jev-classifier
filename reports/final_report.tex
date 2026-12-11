@@ -1,0 +1,179 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage[scaled=0.86]{inconsolata}
+\usepackage[letterpaper,top=0.8in,bottom=0.85in,left=0.7in,right=0.7in,columnsep=0.25in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{ragged2e}
+\usepackage[round]{natbib}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{flushend}
+
+\frenchspacing
+\captionsetup{font=small,labelfont=bf,justification=RaggedRight,singlelinecheck=false}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\RaggedRight
+\setlength{\RaggedRightParindent}{0pt}
+\setlength{\RaggedRightRightskip}{0pt plus 1.5em}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlength{\parskip}{0.2em}
+
+% Allow figures to be referenced directly from results/figures/ or reports/figures/
+\graphicspath{{../results/figures/}{figures/}}
+
+\title{\textbf{Zero-Shot API Classification Versus Classical, Fine-Tuned, and Few-Shot Local Models:\\Accuracy, Calibration, Abstention, Latency, and Cost}}
+\author{
+  Christian Farrell and Jack Teller\\
+  MSCS\_505N Machine Learning
+}
+\date{December 8, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Zero-shot classification APIs eliminate labeled training data and model hosting, but how do they compare against locally trained classifiers across accuracy, data efficiency, probability calibration, selective abstention, latency, and cost? We benchmark TypeSafe's zero-shot \texttt{Jev} classifier (\path{typesafe/jev-1.13}) against three TF-IDF classical baselines (Logistic Regression, calibrated LinearSVC, and Multinomial Naive Bayes), fine-tuned \texttt{DistilBERT}, and few-shot \texttt{SetFit} (\path{paraphrase-mpnet-base-v2}) across four datasets: 20 Newsgroups, AG News, Banking77, and IMDb Reviews. Every model receives the same 8,000-character input truncation and is evaluated under fixed, non-test-tuned hyperparameters. On full training splits, local models lead on topic and fine-grained intent classification (Macro-F1 up to 0.814 on 20 Newsgroups, 0.948 on AG News, and 0.891 on Banking77), whereas zero-shot Jev achieves the highest performance on IMDb sentiment (0.956 Macro-F1 vs.\ 0.916 for DistilBERT). In low-data experiments (204 runs across $k \in \{8, 16, 32, 100\}$ shots per class, with SetFit tested up to $k=32$), no tested few-shot model surpasses Jev on 20 Newsgroups or IMDb, DistilBERT crosses Jev on AG News only at $k=100$, and SetFit surpasses Jev on 77-class Banking77 by $k=8$ (reaching 0.862 at $k=32$). Across 15-bin Expected Calibration Error (ECE), Jev attains the lowest error on 20 Newsgroups (0.057) and IMDb (0.013) but is consistently overconfident by 1--8 percentage points and rounds probabilities to two decimals, creating ties in confidence-based abstention. Finally, Apple Silicon single-document P95 latency is 0.4--11.0~ms for TF-IDF models and 11.2--27.2~ms for DistilBERT versus 117.6--152.9~ms for Jev, while Jev's four full test runs cost \$1.14 total (\$0.015--\$0.043 per 1,000 predictions). Together, these measurements provide an end-to-end empirical basis for selecting between zero-shot APIs and local classifiers under realistic deployment constraints.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Text classification is one of the most widely deployed capabilities in applied natural language processing. In production systems, it underpins customer-support ticket triage and virtual-assistant intent routing across dozens of fine-grained categories, automated news tagging and topic discovery, spam and content-moderation filtering, compliance screening, and sentiment analysis over product or media reviews. Across these applications, practitioners historically faced a tradeoff between fast, interpretable bag-of-words linear models \citep{joachims1998text,pedregosa2011scikit} and higher-capacity fine-tuned transformers \citep{devlin2019bert,sanh2019distilbert} that demand labeled training corpora and GPU compute. More recently, contrastive few-shot sentence-transformer frameworks such as SetFit \citep{tunstall2022setfit} have reduced per-class labeling requirements, while commercial zero-shot APIs have reframed text classification through dual-process cognitive theory: \citet{stanovich2000individual} introduced the terms \emph{System~1} (fast, automatic, intuitive) and \emph{System~2} (slow, deliberate, effortful), a distinction popularized by \citet{kahneman2011thinking}. Rather than spending expensive System~2 autoregressive token generation on chatbot APIs to classify text, TypeSafe's \texttt{Jev} (\path{typesafe/jev-1.13}) is designed as a System~1 decision model (\path{client.system_one}) that evaluates unstructured text in a single non-autoregressive pass and returns structured labels and probabilities directly.
+
+Despite these advances, real-world text classification deployments still confront several persistent problems that headline accuracy alone does not capture:
+\begin{itemize}
+  \item \textbf{Label scarcity and taxonomy scale:} Collecting clean, balanced training labels is costly and slow, especially in fine-grained intent systems (e.g., 77 banking intents) or evolving domains where new classes appear frequently.
+  \item \textbf{Document length and spurious cues:} Inputs range from short user queries to multi-paragraph posts. Pretrained transformers truncate long documents to fixed token windows, whereas sparse lexical models can overfit to metadata (such as email headers) or brittle surface keywords.
+  \item \textbf{Miscalibration and unreliable abstention:} Production pipelines often escalate uncertain inputs to human review, yet classifiers can be systematically overconfident \citep{guo2017calibration}, underconfident, or emit coarsely rounded probabilities that cause ties when sweeping thresholds for selective prediction \citep{geifman2017selective}.
+  \item \textbf{Latency, throughput, and recurring cost:} Real-time and high-volume streams require predictable millisecond inference, whereas external API calls introduce network tail latency and per-token billing that grow linearly with prediction volume.
+\end{itemize}
+
+\subsection{Research Questions and Scope}
+This study presents a controlled, multi-dimensional benchmark comparing TypeSafe's zero-shot \texttt{Jev} classifier against five local model families---TF-IDF + Logistic Regression, TF-IDF + calibrated LinearSVC, TF-IDF + Multinomial Naive Bayes, fine-tuned \texttt{DistilBERT}, and few-shot \texttt{SetFit}---across four diverse benchmarks: 20 Newsgroups \citep{lang1995newsweeder}, AG News \citep{zhang2015agnews}, Banking77 \citep{casanueva2020banking77}, and IMDb Reviews \citep{maas2011imdb}. Specifically, we investigate four questions:
+\begin{enumerate}
+  \item \textbf{Accuracy and data efficiency:} How does zero-shot Jev compare to full-data local baselines, and at what per-class sample size $k \in \{8, 16, 32, 100\}$ do few-shot local models cross over Jev's Macro-F1?
+  \item \textbf{Calibration:} How well do predicted probabilities reflect empirical accuracy across models, as measured by Expected Calibration Error (ECE) and multiclass Brier score?
+  \item \textbf{Selective prediction:} How much test coverage can each model retain while maintaining 95\% selective accuracy via confidence-based abstention?
+  \item \textbf{Latency, throughput, and cost:} What are the single-document P95 latencies, batch throughputs, and dollar costs per 1,000 predictions of local models on Apple Silicon versus Jev over the network?
+\end{enumerate}
+
+To keep comparisons fair and reproducible, every model sees the exact same 8,000-character input truncation and 20 Newsgroups email-header stripping, uses fixed \emph{a priori} hyperparameters without test-set tuning, and writes standardized prediction logs from which all tables and figures are computed deterministically.
+
+\section{Literature Review and Critique}
+\label{sec:lit_review}
+
+\subsection{Traditional Sparse Linear Text Classifiers}
+Sparse bag-of-words and $n$-gram representations paired with linear classifiers---such as Logistic Regression, Support Vector Machines \citep{joachims1998text}, and Multinomial Naive Bayes---have served as standard text classification baselines for decades, popularized in modern Python workflows by \texttt{scikit-learn} \citep{pedregosa2011scikit}. Using sublinear TF-IDF weighting over unigrams and bigrams captures discriminative lexical cues with minimal memory and millisecond inference latency.
+
+\textbf{Strengths and limitations.} Their primary advantages are training and inference speed (often tens of thousands of documents per second on CPU), zero GPU requirement, and strong performance on topic-heavy benchmarks with clear lexical markers. Their central limitation is the lack of compositional semantic generalization: when class boundaries depend on subtle phrasing, negation, or discourse structure across long documents, sparse $n$-gram models plateau. Moreover, raw linear margins (e.g., LinearSVC) do not produce probabilities natively and require post-hoc calibration such as cross-validated Platt scaling.
+
+\subsection{Fine-Tuned Pretrained Transformers}
+Pretrained bidirectional transformers such as BERT \citep{devlin2019bert} replaced task-specific feature engineering with contextual token representations fine-tuned end-to-end on downstream labels. Distilled variants such as DistilBERT \citep{sanh2019distilbert} retain most of BERT's representational capacity while cutting parameter count and inference cost roughly in half, making them a practical default for local neural classification.
+
+\textbf{Strengths and limitations.} Fine-tuned transformers excel on dense semantic tasks with sufficient labeled data (such as 4-class news or 77-class banking intents). However, they incur substantial training cost on large corpora (e.g., 120,000 training documents in AG News), truncate inputs to fixed context windows (256 tokens in our setup), and exhibit an order-of-magnitude higher single-document latency than linear baselines when serving one request at a time.
+
+\subsection{Contrastive Few-Shot Classification (SetFit)}
+To bridge the gap between zero-shot prompting and full-data fine-tuning, SetFit \citep{tunstall2022setfit} fine-tunes a pretrained Sentence-Transformer using contrastive learning on positive and negative pairs constructed from a small labeled set, followed by fitting a lightweight logistic regression head on the resulting embeddings.
+
+\textbf{Strengths and limitations.} SetFit avoids brittle prompt engineering and achieves strong accuracy with as few as 8--32 labeled examples per class, particularly when the label space is large and semantically fine-grained (such as Banking77). Its main limitation is training-time scaling: generating $2 N \cdot \text{iterations}$ contrastive pairs grows rapidly with both $k$ and the number of classes, requiring pair caps on free-tier GPUs and making high-shot regimes ($k=100$ on 77 classes) expensive without dedicated hardware.
+
+\subsection{Zero-Shot API Classifiers and System~1 vs.\ System~2 Design}
+In dual-process cognitive psychology, \citet{stanovich2000individual} coined the \emph{System~1} versus \emph{System~2} distinction---later popularized by \citet{kahneman2011thinking}---to separate fast, automatic intuition from slow, deliberate reasoning. Applied to language-model serving, standard generative LLMs behave like System~2 systems: they generate token-by-token prose or chain-of-thought reasoning at high latency and output-token cost, even when the downstream application only needs a discrete routing decision. TypeSafe's \texttt{Jev} (\path{typesafe/jev-1.13}) instead implements a \emph{System~1} paradigm via its \path{system_one} endpoint: given unstructured text and typed \texttt{Choice} options, it skips autoregressive text generation (incurring \$0 output-token cost) and returns a chosen label and confidence distribution in a single pass.
+
+\textbf{Strengths and limitations.} The decisive benefit of a System~1 zero-shot API is immediate, zero-training deployment without paying System~2 autoregressive generation overhead. Conversely, API classifiers still incur network round-trip latency compared to local classifiers, ongoing input-token billing, and reduced control over probability precision (e.g., Jev's two-decimal rounding) and domain-specific label conventions when class names are subtle or numerous. Moreover, intuitive System~1 scoring raises an empirical question: whether fast single-pass zero-shot decisions exhibit systematic overconfidence or miscalibration compared to locally trained models.
+
+\subsection{Calibration, Selective Prediction, and Cost--Latency Tradeoffs}
+Modern neural networks are frequently miscalibrated, exhibiting overconfidence despite high accuracy \citep{guo2017calibration}. Expected Calibration Error (ECE) bins predictions by confidence to measure the gap between stated probability and empirical accuracy, while the Brier score captures proper-scoring-rule error across the full probability vector. Closely related is selective classification (abstention), where a system rejects low-confidence predictions to achieve a target accuracy on the remaining coverage, summarized by risk--coverage curves and the Area Under the Risk--Coverage curve (AURC) \citep{geifman2017selective}.
+
+\textbf{What remains underexplored.} Existing literature typically evaluates calibration and selective prediction within a single model family (e.g., deep vision or neural NLP models) or compares zero-shot prompting solely on accuracy. Less empirical work compares zero-shot commercial APIs against classical linear, fine-tuned transformer, and contrastive few-shot models on the \emph{joint} frontier of Macro-F1, calibration, selective coverage, tail latency, and dollar cost across diverse label cardinalities and document lengths.
+
+\subsection{Synthesis: Strengths, Limitations, and Open Gaps}
+In summary, no single paradigm dominates across all operational axes: sparse linear models maximize throughput at zero API cost, fine-tuned transformers maximize full-data semantic accuracy, SetFit targets label-scarce regimes, and zero-shot APIs eliminate training data at the expense of network latency and per-token fees. Our benchmark addresses this gap by evaluating all four paradigms under unified preprocessing, matched few-shot splits, and shared calibration, abstention, latency, and cost metrics.
+
+\section{Methodology and Experimental Setup}
+\label{sec:methodology}
+
+\subsection{Datasets and Preprocessing}
+We evaluate all models on four standard public text classification benchmarks spanning 2 to 77 classes and short queries to multi-paragraph posts:
+\begin{itemize}
+  \item \textbf{20 Newsgroups} \citep{lang1995newsweeder}: 20-class topic classification over Usenet posts (11,314 training and 7,532 test posts). Using \path{Newsgroups20.clean} in \path{src/data/datasets.py}, the email header block (everything before the first blank line) is stripped for every model so no classifier can exploit poster or organization metadata.
+  \item \textbf{AG News} \citep{zhang2015agnews}: 4-class news topic classification (\emph{World}, \emph{Sports}, \emph{Business}, \emph{Sci/Tech}) with 120,000 training and 7,600 test articles.
+  \item \textbf{Banking77} \citep{casanueva2020banking77}: 77-class fine-grained customer banking intent detection over short user queries (10,003 training and 3,080 test queries).
+  \item \textbf{IMDb Reviews} \citep{maas2011imdb}: Binary movie review sentiment classification (25,000 training and 25,000 test reviews), with labels spelled out as \texttt{negative} and \texttt{positive} so zero-shot Jev reads interpretable class criteria. Note that 123 test reviews also appear verbatim in the training split; we retain the standard split for comparability and discuss this in Section~\ref{sec:discussion}.
+\end{itemize}
+
+To ensure every model observes identical text, all inputs are truncated to \texttt{max\_chars = 8000} characters (matching \path{JevClient.DEFAULT_MAX_CHARS}).
+
+\subsection{Models and Configurations}
+All hyperparameters are fixed \emph{a priori} in \path{configs/models.yaml} and never tuned on test splits:
+\begin{itemize}
+  \item \textbf{TF-IDF + Classical Baselines (\path{src/models/classical.py}):} Shared TF-IDF vectorizer (\path{max_features = 50000}, \path{ngram_range = [1, 2]}, \path{min_df = 2}, \path{sublinear_tf = true}) paired with Logistic Regression (\texttt{C = 10.0}, \path{max_iter = 1000}), LinearSVC (\texttt{C = 1.0}, wrapped in 3-fold \texttt{CalibratedClassifierCV} for probability estimates), and Multinomial Naive Bayes (\texttt{alpha = 0.1}).
+  \item \textbf{DistilBERT (\path{src/models/distilbert.py}):} \path{distilbert-base-uncased} fine-tuned for 2 epochs with \path{max_length = 256} tokens, \path{batch_size = 16}, \path{eval_batch_size = 64}, \path{learning_rate = 5e-5}, \path{warmup_ratio = 0.1}, \path{weight_decay = 0.01}, and \path{seed = 0}.
+  \item \textbf{SetFit (\path{src/models/setfit.py}):} \path{sentence-transformers/paraphrase-mpnet-base-v2} fine-tuned contrastively for 1 epoch (\path{max_length = 256}, \path{batch_size = 16}, \path{learning_rate = 2e-5}, \path{num_iterations = 20} capped at \path{max_pairs = 20000} pairs per run, \texttt{use\_amp = True} on CUDA, \path{seed = 0}).
+  \item \textbf{Jev (\path{src/models/jev.py}):} Resumable zero-shot System~1 API client (\path{typesafe/jev-1.13}) queried via \path{client.system_one} with \path{DEFAULT_INSTRUCTIONS} (\emph{``Which category does this text belong to?''}) and raw label names with empty criteria (\path{criteria={lab: None for lab in labels}}), returning predicted class labels, class probabilities rounded to two decimal places, and token usage (with output tokens billed at \$0/1M per \path{configs/pricing.yaml}).
+\end{itemize}
+
+\subsection{Low-Data Experimental Protocol}
+Using \path{sample_few_shot} (\path{src/data/few_shot.py}), we draw seeded per-class training subsets at $k \in \{8, 16, 32, 100\}$ examples per class across seeds $\{0, 1, 2\}$ (or all available training examples when a class has fewer than $k$, which occurs for Banking77 at $k=100$, yielding 7,438 rather than 7,700 documents) so that every model sees the exact same few-shot training documents for a given $(k, \text{seed})$. The resumable runner (\path{src/experiments/low_data.py}) completed all 48 runs each (4 datasets $\times$ 4 shots $\times$ 3 seeds) for Logistic Regression, LinearSVC, Naive Bayes, and DistilBERT. To fit free-tier Colab T4 session budgets, SetFit was scoped to 12 runs (4 datasets $\times$ $k \in \{8, 16, 32\}$ $\times$ seed 0), yielding 204 total runs recorded in \path{results/metrics/low_data.csv}; SetFit's $k=32$, seed 0 runs serve as its representative rows in \path{results/metrics/final_comparison.csv}. We define the \emph{crossover} as the smallest $k$ at which a model's mean Macro-F1 exceeds zero-shot Jev.
+
+\subsection{Evaluation Metrics and Benchmarking Setup}
+Every model writes standardized prediction CSVs (\path{src/utils/results.py}) evaluated across five metric groups:
+\begin{enumerate}
+  \item \textbf{Classification (\path{src/evaluation/classification.py}):} Overall Accuracy and unweighted Macro-F1.
+  \item \textbf{Calibration (\path{src/evaluation/calibration.py}):} 15-bin Expected Calibration Error (ECE) and multiclass Brier score.
+  \item \textbf{Abstention (\path{src/evaluation/abstention.py}):} Coverage at 95\% selective accuracy and Area Under the Risk--Coverage curve (AURC), computed by sweeping confidence thresholds on test predictions (an optimistic upper bound without a separate validation split).
+  \item \textbf{Inference Latency \& Throughput (\path{src/evaluation/performance.py}):} Measured on Apple Silicon (\path{macOS-26.4-arm64}, Python 3.11.9, PyTorch 2.15.0 with MPS available) via 500 single-document calls after 10 warm-up calls (\path{time_single}, reporting P50 and P95 latency) and batch throughput (\path{time_batch}). Because fine-tuned DistilBERT weights were not saved, DistilBERT timing uses the pretrained encoder with a fresh classification head (\path{DistilBertClassifier.untrained}), as inference speed is weight-independent. DistilBERT was benchmarked on both CPU and MPS (\path{results/metrics/inference.csv}), with \path{results/metrics/final_comparison.csv} reporting the faster device per dataset (CPU for AG News and Banking77; MPS for 20 Newsgroups and IMDb). SetFit was omitted from local latency/throughput benchmarking. Jev latency and sequential throughput are computed directly from logged API round-trip timestamps.
+  \item \textbf{API Cost (\path{src/evaluation/cost.py}):} Computed from logged input tokens at \$0.042 per 1M input tokens and \$0 output (\path{configs/pricing.yaml}), reported as total run cost and USD per 1,000 predictions.
+\end{enumerate}
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Full-Data Classification Performance vs.\ Zero-Shot Jev}
+[TODO: Present accuracy and Macro-F1 table across all four datasets (\path{results/metrics/final_comparison.csv}).]
+
+\subsection{Low-Data Learning Curves and Crossover Analysis}
+[TODO: Present \path{low_data_curves.png} and \path{results/metrics/low_data.csv} crossover results across datasets.]
+
+\subsection{Confidence Calibration}
+[TODO: Present ECE, Brier score, overconfidence/underconfidence patterns, and \path{reliability_diagrams.png}.]
+
+\subsection{Confidence-Based Abstention and Selective Accuracy}
+[TODO: Present coverage at 95\% accuracy, AURC, Jev's 2-decimal rounding effect, and \path{coverage_curves.png}.]
+
+\subsection{Latency, Throughput, and Cost per 1,000 Predictions}
+[TODO: Present \path{results/metrics/inference.csv}, \path{results/metrics/machine.json}, \path{latency.png}, and Jev API cost breakdown.]
+
+\subsection{Multi-Objective Comparison}
+[TODO: Present \path{final_f1_heatmap.png}, \path{final_f1_vs_cost.png}, and \path{final_f1_vs_latency.png}.]
+
+\section{Discussion and Conclusions}
+\label{sec:discussion}
+
+\subsection{Key Findings and Practical Recommendations}
+[TODO: Synthesize when to choose Jev (zero-shot, sentiment/long-text, low volume) vs.\ SetFit (few-shot many-class intents) vs.\ DistilBERT vs.\ TF-IDF baselines.]
+
+\subsection{Methodological Considerations and Limitations}
+[TODO: Discuss full-train baselines vs.\ zero-shot Jev, 123 verbatim IMDb train/test duplicate reviews, optimistic test-set abstention thresholds, SetFit $k=100$/seeds 1--2 scope, and single-machine Apple Silicon timing.]
+
+\subsection{Conclusions and Future Work}
+[TODO: Summarize main conclusions and outline natural extensions (validation-set threshold tuning, larger few-shot budgets, prompt/LLM classifier comparison).]
+
+{\small
+\setlength{\bibsep}{0pt}
+\renewcommand{\bibpreamble}{\vspace{-6pt}}
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}
